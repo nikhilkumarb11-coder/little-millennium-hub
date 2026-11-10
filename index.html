@@ -32,6 +32,9 @@
             --accent: #4f46e5; --accent-soft: #eef2ff;
         }
         body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--canvas); color: var(--ink); -webkit-font-smoothing: antialiased; }
+        body.modal-open { overflow: hidden !important; touch-action: none; overscroll-behavior: none; }
+        .modal-overlay { overscroll-behavior: contain; }
+        .modal-panel { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
         .font-black, .font-extrabold { font-weight: 700; }
         @media (max-width: 1023.98px) { body.app-in { --nav-h: 64px; } }
 
@@ -400,6 +403,7 @@
             <button type="button" class="nav-item js-nav" data-view="home" data-nav="home"><i data-icon="home"></i>Dashboard</button>
             <p class="side-label">Students</p>
             <button type="button" class="nav-item js-nav" data-view="intake" data-nav="intake"><i data-icon="userPlus"></i>Admission</button>
+            <button type="button" class="nav-item js-nav" data-view="enquiries" data-nav="enquiries"><i data-icon="phone"></i>Enquiries<span id="navBadgeEnquiriesSide" class="nav-badge">0</span></button>
             <button type="button" class="nav-item js-nav" data-view="search" data-nav="search"><i data-icon="users"></i>Students</button>
             <button type="button" class="nav-item js-nav" data-view="rosters" data-nav="rosters"><i data-icon="layers"></i>Class rosters</button>
             <p class="side-label">Fees &amp; money</p>
@@ -462,6 +466,7 @@
             </div>
             <div class="px-3 pb-2 grid gap-2">
                 <button type="button" class="more-item js-nav" data-view="intake"><span class="qa-ic bg-indigo-50 text-indigo-600"><i data-icon="userPlus"></i></span>New admission</button>
+                <button type="button" class="more-item js-nav" data-view="enquiries"><span class="qa-ic bg-amber-50 text-amber-600"><i data-icon="phone"></i></span>Enquiries<span id="navBadgeEnquiriesMore" class="nav-badge">0</span></button>
                 <button type="button" class="more-item js-nav" data-view="rosters"><span class="qa-ic bg-teal-50 text-teal-600"><i data-icon="layers"></i></span>Class rosters</button>
                 <button type="button" class="more-item js-nav" data-view="expenses"><span class="qa-ic bg-orange-50 text-orange-600"><i data-icon="receipt"></i></span>Expenses</button>
                 <button type="button" class="more-item js-nav" data-view="events"><span class="qa-ic bg-emerald-50 text-emerald-600"><i data-icon="calendar"></i></span>Events</button>
@@ -512,6 +517,7 @@
                     <div class="card qa-card" aria-label="Quick actions">
                         <div class="qa-grid">
                             <button type="button" class="qa-item js-nav" data-view="intake"><span class="qa-ic bg-indigo-50 text-indigo-600"><i data-icon="userPlus"></i></span>Admission</button>
+                            <button type="button" class="qa-item js-nav" data-view="enquiries"><span class="qa-ic bg-amber-50 text-amber-600"><i data-icon="phone"></i></span>Enquiries<span id="tileBadgeEnquiries" class="nav-badge">0</span></button>
                             <button type="button" class="qa-item js-nav" data-view="search"><span class="qa-ic bg-sky-50 text-sky-600"><i data-icon="users"></i></span>Students</button>
                             <button type="button" class="qa-item js-nav" data-view="fees"><span class="qa-ic bg-rose-50 text-rose-600"><i data-icon="wallet"></i></span>Fee check<span id="tileBadgeFees" class="nav-badge">0</span></button>
                             <button type="button" class="qa-item js-nav" data-view="finances"><span class="qa-ic bg-violet-50 text-violet-600"><i data-icon="chart"></i></span>Finances</button>
@@ -691,6 +697,46 @@
 
                     <button type="submit" id="btnSaveAdmission" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl shadow disabled:opacity-60 disabled:cursor-not-allowed">Save Admission</button>
                 </form>
+            </div>
+        </section>
+
+        <!-- ENQUIRIES -->
+        <section id="view-enquiries" class="view-screen px-3 pb-6 pt-2">
+            <div class="view-back-bar">
+                <button type="button" onclick="goAppBack()" class="bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold">← Back</button>
+                <h3 class="font-black text-sm text-indigo-950 flex-1">Enquiries</h3>
+            </div>
+            <div class="view-scroll space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:gap-4 lg:items-start">
+                <form id="enquiryForm" onsubmit="handleEnquirySubmission(event)" class="bg-white p-4 rounded-2xl border shadow-sm space-y-3 text-xs font-semibold">
+                    <input type="hidden" id="enquiryFormID" value="">
+                    <h4 class="font-black text-sm text-slate-700" id="enquiryFormHeader">New enquiry</h4>
+                    <div><label class="block mb-1 text-slate-500">Student name *</label><input type="text" id="enqStudentName" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
+                    <div><label class="block mb-1 text-slate-500">Parent name *</label><input type="text" id="enqParentName" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
+                    <div><label class="block mb-1 text-slate-500">Mobile *</label><input type="tel" id="enqContact" required maxlength="10" inputmode="numeric" pattern="[0-9]{10}" title="10-digit mobile" oninput="sanitizePhoneInput(this)" class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block mb-1 text-slate-500">Class interested *</label>
+                            <select id="enqClass" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></select>
+                        </div>
+                        <div><label class="block mb-1 text-slate-500">Follow-up date *</label><input type="date" id="enqFollowupDate" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
+                    </div>
+                    <div><label class="block mb-1 text-slate-500">Notes</label><textarea id="enqNotes" rows="2" class="w-full px-3 py-2.5 rounded-xl border bg-slate-50" placeholder="Optional"></textarea></div>
+                    <div class="flex gap-2">
+                        <button type="submit" id="btnSaveEnquiry" class="flex-1 bg-indigo-600 text-white font-bold py-3 rounded-xl disabled:opacity-60">Save enquiry</button>
+                        <button type="button" id="btnCancelEnquiryEdit" onclick="resetEnquiryForm()" class="hidden px-3 bg-slate-100 font-bold rounded-xl">Cancel</button>
+                    </div>
+                </form>
+                <div class="space-y-3">
+                    <div class="flex flex-wrap gap-2 items-center">
+                        <div class="flex gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
+                            <button type="button" id="btnEnqFilterOpen" onclick="setEnquiryFilter('Open')" class="px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-950">Open</button>
+                            <button type="button" id="btnEnqFilterClosed" onclick="setEnquiryFilter('Closed')" class="px-3 py-1.5 rounded-lg text-slate-600">Closed</button>
+                            <button type="button" id="btnEnqFilterAll" onclick="setEnquiryFilter('All')" class="px-3 py-1.5 rounded-lg text-slate-600">All</button>
+                        </div>
+                        <input type="search" id="enqSearch" oninput="renderEnquiryList()" placeholder="Search name or mobile" class="flex-1 min-w-[10rem] px-3 py-2 rounded-xl border bg-white text-xs">
+                    </div>
+                    <div id="enquiryList" class="space-y-2"></div>
+                </div>
             </div>
         </section>
 
@@ -1118,8 +1164,8 @@
     </div>
 
     <!-- Edit Student Modal -->
-    <div id="studentDetailModalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-[1.5rem] max-w-lg w-full p-5 shadow-2xl space-y-4 border max-h-[90vh] overflow-y-auto">
+    <div id="studentDetailModalOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="modal-panel bg-white rounded-[1.5rem] max-w-lg w-full p-5 shadow-2xl space-y-4 border max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-start border-b pb-3">
                 <div class="flex items-center space-x-3 min-w-0">
                     <div id="detailProfilePhotoSlot" class="w-12 h-12 rounded-xl flex-shrink-0 flex items-center justify-center overflow-hidden font-black bg-indigo-100"></div>
@@ -1211,8 +1257,8 @@
     </div>
 
     <!-- Update Fee Modal -->
-    <div id="paymentModalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-[1.5rem] max-w-md w-full p-5 shadow-2xl space-y-4 border max-h-[90vh] overflow-y-auto">
+    <div id="paymentModalOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="modal-panel bg-white rounded-[1.5rem] max-w-md w-full p-5 shadow-2xl space-y-4 border max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3">
                 <div>
                     <h3 id="modalStudentTitleName" class="font-black text-indigo-950 text-sm">Update Fee</h3>
@@ -1247,8 +1293,8 @@
     </div>
 
     <!-- Payments History Modal -->
-    <div id="termPaymentsModalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-[1.5rem] max-w-md w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto">
+    <div id="termPaymentsModalOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="modal-panel bg-white rounded-[1.5rem] max-w-md w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3">
                 <div>
                     <h3 id="termPayTitleName" class="font-black text-indigo-950 text-sm">Payments</h3>
@@ -1295,14 +1341,18 @@
     </div>
 
     <!-- WhatsApp Reminders -->
-    <div id="reminderModalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-[1.5rem] max-w-md w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto text-xs">
+    <div id="reminderModalOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="modal-panel bg-white rounded-[1.5rem] max-w-md w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto text-xs">
             <div class="flex justify-between items-center border-b pb-2">
                 <div>
                     <h3 class="font-black text-indigo-950 text-sm">WhatsApp reminders</h3>
                     <p id="reminderPeriodLabel" class="text-[10px] font-bold text-amber-600 uppercase"></p>
                 </div>
                 <button type="button" onclick="closeReminderModal()" class="text-2xl text-slate-400 font-bold">&times;</button>
+            </div>
+            <div class="flex gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-bold">
+                <button type="button" id="btnReminderTabMonthly" onclick="setReminderTab('monthly')" class="flex-1 py-2 rounded-lg bg-white text-indigo-950 shadow-sm">Monthly fees</button>
+                <button type="button" id="btnReminderTabTerm" onclick="setReminderTab('term')" class="flex-1 py-2 rounded-lg text-slate-600">Term / package</button>
             </div>
             <div class="space-y-1">
                 <div class="flex justify-between items-center">
@@ -1332,16 +1382,16 @@
     </div>
 
     <!-- Fee Receipt Preview -->
-    <div id="receiptModalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-[1.5rem] max-w-sm w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto">
+    <div id="receiptModalOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 hidden">
+        <div class="modal-panel bg-white rounded-[1.5rem] max-w-sm w-full p-5 shadow-2xl space-y-3 border max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-2">
                 <h3 class="font-black text-indigo-950 text-sm">Fee Receipt</h3>
                 <button type="button" onclick="closeReceiptModal()" class="text-2xl text-slate-400 font-bold">&times;</button>
             </div>
             <div class="text-center">
-                <img id="receiptLogoImg" src="lm-logo.png" alt="Logo" class="mx-auto h-28 w-auto max-w-full object-contain" onerror="this.style.display='none'">
+                <img id="receiptLogoImg" src="lm-logo.png" alt="Logo" class="mx-auto h-20 w-auto max-w-full object-contain" onerror="this.style.display='none'">
             </div>
-            <pre id="receiptPreviewBody" class="text-[11px] leading-relaxed font-mono whitespace-pre-wrap bg-slate-50 border rounded-xl p-3 overflow-x-auto"></pre>
+            <div id="receiptPreviewBody" class="text-[12px] leading-relaxed bg-slate-50 border rounded-xl p-3 space-y-2"></div>
             <div class="flex gap-2">
                 <button type="button" id="btnShareReceiptPdf" onclick="shareCurrentReceiptPdf()" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs hidden">Share PDF</button>
                 <button type="button" id="btnWhatsAppReceipt" onclick="whatsAppCurrentReceipt()" class="flex-1 bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold py-2.5 rounded-xl text-xs">WhatsApp message</button>
@@ -1355,8 +1405,8 @@
     </div>
 
     <!-- Actions work modal (opens from Actions tiles) -->
-    <div id="actionModalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 hidden" onclick="if(event.target===this)hideActionPanel()">
-        <div class="bg-white rounded-t-[1.5rem] sm:rounded-[1.5rem] max-w-lg w-full shadow-2xl border max-h-[92dvh] flex flex-col overflow-hidden">
+    <div id="actionModalOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 hidden" onclick="if(event.target===this)hideActionPanel()">
+        <div class="modal-panel bg-white rounded-t-[1.5rem] sm:rounded-[1.5rem] max-w-lg w-full shadow-2xl border max-h-[92dvh] flex flex-col overflow-hidden">
             <div class="flex justify-between items-center gap-2 px-4 pt-4 pb-3 border-b flex-shrink-0">
                 <h3 id="actionPanelTitle" class="font-semibold text-slate-900 text-base truncate">Action</h3>
                 <button type="button" onclick="hideActionPanel()" class="text-2xl text-slate-400 font-bold leading-none px-1">&times;</button>
@@ -1369,8 +1419,8 @@
     </div>
 
     <!-- In-app message / confirm dialog (replaces browser alert & confirm) -->
-    <div id="appDialogOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden" onclick="if(event.target===this)closeAppDialog(false)">
-        <div class="app-dialog bg-white rounded-2xl max-w-sm w-full shadow-2xl border overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle">
+    <div id="appDialogOverlay" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden" onclick="if(event.target===this)closeAppDialog(false)">
+        <div class="modal-panel app-dialog bg-white rounded-2xl max-w-sm w-full shadow-2xl border overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle">
             <div class="p-5 flex items-start gap-3">
                 <div id="appDialogIcon" class="w-10 h-10 rounded-full flex-shrink-0 grid place-items-center text-lg font-black"></div>
                 <div class="min-w-0 flex-1">
@@ -1507,7 +1557,7 @@ const CLASS_BAR_COLORS = {
 };
 
 function renderCampusClassUi() {
-    ["intakeClassSelect", "editClass"].forEach(id => {
+    ["intakeClassSelect", "editClass", "enqClass"].forEach(id => {
         const sel = document.getElementById(id);
         if (sel) sel.innerHTML = classOptionsHtml(true);
     });
@@ -1533,7 +1583,7 @@ function renderCampusClassUi() {
     }
 }
 
-let globalAppState = { students: [], payments: [], expenses: [], events: [] };
+let globalAppState = { students: [], payments: [], expenses: [], events: [], enquiries: [] };
 let currentActiveCohortFilter = "ALL";
 let currentExpenseTimeframeContext = "monthly";
 const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -1945,7 +1995,8 @@ const APP_ICONS = {
     fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/>',
     archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
-    chevronRight: '<path d="m9 18 6-6-6-6"/>'
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.37 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.33 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>'
 };
 
 function renderAppIcons(root = document) {
@@ -1957,7 +2008,7 @@ function renderAppIcons(root = document) {
 renderAppIcons();
 
 const VIEW_TITLES = {
-    home: "Dashboard", intake: "Admission", search: "Students", fees: "Monthly fee check",
+    home: "Dashboard", intake: "Admission", enquiries: "Enquiries", search: "Students", fees: "Monthly fee check",
     rosters: "Class rosters", expenses: "Expenses", events: "Events", edit: "Actions", finances: "Finances"
 };
 const BOTTOM_NAV_VIEWS = ["home", "search", "fees", "finances"];
@@ -2168,6 +2219,35 @@ const APP_DIALOG_TONES = {
     question: { icon: "?", iconCls: "bg-indigo-100 text-indigo-600",   okCls: "bg-indigo-600" }
 };
 
+/** Nested-safe body scroll lock so mobile pages don't scroll behind popups. */
+let bodyScrollLockCount = 0;
+let bodyScrollLockY = 0;
+function lockBodyScroll() {
+    if (bodyScrollLockCount === 0) {
+        bodyScrollLockY = window.scrollY || window.pageYOffset || 0;
+        document.body.classList.add("modal-open");
+        document.body.style.position = "fixed";
+        document.body.style.top = `-${bodyScrollLockY}px`;
+        document.body.style.left = "0";
+        document.body.style.right = "0";
+        document.body.style.width = "100%";
+    }
+    bodyScrollLockCount++;
+}
+function unlockBodyScroll() {
+    if (bodyScrollLockCount <= 0) return;
+    bodyScrollLockCount--;
+    if (bodyScrollLockCount > 0) return;
+    document.body.classList.remove("modal-open");
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    document.body.style.width = "";
+    document.body.style.overflow = "";
+    window.scrollTo(0, bodyScrollLockY || 0);
+}
+
 function openAppDialog({ title, message, okLabel, cancelLabel, tone, showCancel }) {
     return new Promise(resolve => {
         if (appDialogResolve) appDialogResolve(false);
@@ -2184,13 +2264,19 @@ function openAppDialog({ title, message, okLabel, cancelLabel, tone, showCancel 
         const cancel = document.getElementById("appDialogCancel");
         cancel.textContent = cancelLabel || "Cancel";
         cancel.classList.toggle("hidden", !showCancel);
-        document.getElementById("appDialogOverlay").classList.remove("hidden");
+        const overlay = document.getElementById("appDialogOverlay");
+        const wasHidden = overlay?.classList.contains("hidden");
+        overlay?.classList.remove("hidden");
+        if (wasHidden) lockBodyScroll();
         setTimeout(() => ok.focus(), 30);
     });
 }
 
 function closeAppDialog(result) {
-    document.getElementById("appDialogOverlay")?.classList.add("hidden");
+    const overlay = document.getElementById("appDialogOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
+    overlay?.classList.add("hidden");
+    if (wasOpen) unlockBodyScroll();
     const r = appDialogResolve;
     appDialogResolve = null;
     if (r) r(!!result);
@@ -2315,6 +2401,7 @@ function showView(viewId, opts = {}) {
         if (d && !document.getElementById("expenseFormID")?.value) d.value = todayIsoLocal();
     }
     if (viewId === "events") renderCalendarAgenda();
+    if (viewId === "enquiries") { resetEnquiryForm(); setEnquiryFilter(currentEnquiryFilter); }
     if (viewId === "intake") {
         const doj = document.getElementById("intakeDOJ");
         if (doj && !doj.value) doj.value = new Date().toISOString().substring(0, 10);
@@ -2735,7 +2822,8 @@ function saveLocalCache() {
             students: globalAppState.students,
             payments: globalAppState.payments,
             expenses: globalAppState.expenses,
-            events: globalAppState.events
+            events: globalAppState.events,
+            enquiries: globalAppState.enquiries
         };
         localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
         lastSuccessfulSyncAt = payload.savedAt;
@@ -2753,6 +2841,7 @@ function hydrateFromLocalCache() {
         globalAppState.payments = cached.payments || [];
         globalAppState.expenses = cached.expenses || [];
         globalAppState.events = cached.events || [];
+        globalAppState.enquiries = cached.enquiries || [];
         lastSuccessfulSyncAt = Number(cached.savedAt) || 0;
         lastServerSyncAt = Number(cached.serverSyncAt ?? cached.savedAt) || 0;
         updateSyncStatus();
@@ -2767,12 +2856,14 @@ function applyAppStateToViews() {
     try { renderCohortHeadcounts(); } catch (e) { console.error(e); }
     try { renderFrontPageReminders(); } catch (e) { console.error(e); }
     try { renderHomeEventsTicker(); } catch (e) { console.error(e); }
+    try { updateEnquiryBadges(); } catch (e) { console.error(e); }
     if (isStudentProfileOpen()) { try { renderStudentProfile(); } catch (e) { console.error(e); } }
     if (isQuickSearchOpen()) { try { renderQuickSearch(); } catch (e) { console.error(e); } }
     const active = document.querySelector(".view-screen.active")?.id || "";
     if (active === "view-search" || active === "view-home") { try { renderStudentCards(); } catch (e) {} }
     if (active === "view-edit") { try { renderEditStudentCards(); } catch (e) {} }
     if (active === "view-events") { try { renderCalendarAgenda(); } catch (e) {} }
+    if (active === "view-enquiries") { try { renderEnquiryList(); } catch (e) {} }
     if (active === "view-finances" || active === "view-expenses") { try { renderFinanceLedger(); } catch (e) {} }
     const warm = () => {
         try { renderStudentCards(); } catch (e) {}
@@ -2846,6 +2937,8 @@ async function refreshApplicationState(showUserAlert) {
                 else { ev.Time = ""; if (ev.time != null) ev.time = ""; }
                 return ev;
             });
+            // Keep local enquiries if this campus Sheet hasn't got the Enquiries tab / new Code.gs yet
+            if (Array.isArray(result.data.enquiries)) globalAppState.enquiries = result.data.enquiries;
             lastServerSyncAt = Date.now();
             syncOk = true;
             saveLocalCache();
@@ -3289,6 +3382,33 @@ function formatReceiptMoney(n) {
     return "Rs. " + Number(n || 0).toLocaleString("en-IN") + "/-";
 }
 
+/** Indian-style amount in words for receipts (e.g. Rupees Twelve Thousand Only). */
+function amountInWordsIndian(n) {
+    const num = Math.round(Math.abs(Number(n) || 0));
+    if (!num) return "Rupees Zero Only";
+    const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+        "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+    const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+    const two = (v) => {
+        if (v < 20) return ones[v];
+        return (tens[Math.floor(v / 10)] + (v % 10 ? " " + ones[v % 10] : "")).trim();
+    };
+    const three = (v) => {
+        if (v < 100) return two(v);
+        return (ones[Math.floor(v / 100)] + " Hundred" + (v % 100 ? " " + two(v % 100) : "")).trim();
+    };
+    let rem = num;
+    const crore = Math.floor(rem / 10000000); rem %= 10000000;
+    const lakh = Math.floor(rem / 100000); rem %= 100000;
+    const thousand = Math.floor(rem / 1000); rem %= 1000;
+    const parts = [];
+    if (crore) parts.push(three(crore) + " Crore");
+    if (lakh) parts.push(three(lakh) + " Lakh");
+    if (thousand) parts.push(three(thousand) + " Thousand");
+    if (rem) parts.push(three(rem));
+    return "Rupees " + parts.join(" ") + " Only";
+}
+
 function formatReceiptDate(dateVal) {
     const iso = formatToInputDate(dateVal) || "";
     if (!iso) {
@@ -3429,175 +3549,177 @@ async function buildReceiptPdfDoc(receiptData, payId, studentName) {
         return null;
     }
 
-    // A4 portrait; receipt drawn as a fixed-width block centred horizontally
-    const pageW = 210;
-    const pageH = 297;
-    const blockW = 150;
-    const leftX = (pageW - blockW) / 2;
-    const rightX = leftX + blockW;
-    const midX = pageW / 2;
-    const topY = 18;
-    const bottomLimit = pageH - 18;
+    const pageW = 210, pageH = 297;
+    const marginX = 18, cardW = pageW - marginX * 2;
+    const leftX = marginX + 10, rightX = pageW - marginX - 10, midX = pageW / 2;
+    const contentW = rightX - leftX;
     const doc = new JsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-    let y = topY;
-    let pageCount = 1;
+    let y = 22;
+    const cardTop = 14;
+    const accent = [79, 70, 229];
 
-    const ensureSpace = (needed) => {
-        if (y + needed <= bottomLimit) return;
-        doc.addPage("a4", "portrait");
-        pageCount++;
-        y = topY;
+    const hairline = (yy) => {
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.25);
+        doc.line(leftX, yy, rightX, yy);
     };
 
-    const drawDoubleLine = () => {
-        ensureSpace(8);
-        doc.setDrawColor(40);
-        doc.setLineWidth(0.35);
-        doc.line(leftX, y, rightX, y);
-        y += 1.2;
-        doc.line(leftX, y, rightX, y);
-        y += 7;
-    };
+    // Accent header band
+    doc.setFillColor(accent[0], accent[1], accent[2]);
+    doc.roundedRect(marginX, cardTop, cardW, 8, 2, 2, "F");
+    doc.setTextColor(255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.text("FEE RECEIPT", midX, cardTop + 5.4, { align: "center" });
+    doc.setTextColor(0);
 
+    y = cardTop + 14;
     const logoData = await ensureLmLogoDataUrl();
     if (logoData) {
-        // Preserve natural aspect ratio (do not squash height)
-        const maxW = 62;
-        const maxH = 48;
+        const maxW = 48, maxH = 28;
         const aspect = (LM_LOGO_NAT_W || 1) / (LM_LOGO_NAT_H || 1);
-        let logoW = maxW;
-        let logoH = logoW / aspect;
-        if (logoH > maxH) {
-            logoH = maxH;
-            logoW = logoH * aspect;
-        }
+        let logoW = maxW, logoH = logoW / aspect;
+        if (logoH > maxH) { logoH = maxH; logoW = logoH * aspect; }
         doc.addImage(logoData, "PNG", (pageW - logoW) / 2, y, logoW, logoH);
-        y += logoH + 5;
-    } else {
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(18);
-        doc.text(CAMPUS.brandName || "Little Millennium", midX, y + 5, { align: "center" });
-        doc.setFontSize(9);
-        doc.setFont("helvetica", "normal");
-        doc.text("THE FIRST BIG STEP", midX, y + 11, { align: "center" });
-        y += 18;
+        y += logoH + 4;
     }
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
-    doc.text(CAMPUS.receiptHeader || CAMPUS.brandName || "Fee Receipt", midX, y, { align: "center" });
-    y += 6.5;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10.5);
-    doc.text("FEE RECEIPT", midX, y, { align: "center" });
-    y += 5.5;
-    doc.text("Date: " + formatReceiptDate(data.date), midX, y, { align: "center" });
+    doc.setTextColor(15, 23, 42);
+    doc.text(CAMPUS.receiptHeader || CAMPUS.brandName || "School", midX, y, { align: "center" });
     y += 5;
-    drawDoubleLine();
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    const receiptNo = String(payId || "").replace(/^PAY-/, "").slice(-10) || String(data.serial || "");
+    doc.text(`Receipt No. ${receiptNo || "—"}   ·   Date ${formatReceiptDate(data.date)}`, midX, y, { align: "center" });
+    y += 6;
+    hairline(y);
+    y += 7;
 
-    doc.setFontSize(12.5);
+    // Student block
+    doc.setTextColor(15, 23, 42);
     doc.setFont("helvetica", "bold");
-    const stuLeft = `${data.serial || 1}.  ${data.studentName || ""}`.trim();
-    doc.text(stuLeft, leftX, y);
-    doc.text(String(data.className || ""), rightX, y, { align: "right" });
-    y += 6.5;
-    if (data.guardianName || data.contact) {
+    doc.setFontSize(12);
+    doc.text(String(data.studentName || "Student"), leftX, y);
+    if (data.className) {
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(10.5);
-        if (data.guardianName) doc.text("Parent: " + data.guardianName, leftX, y);
-        if (data.contact) doc.text("Phone: " + data.contact, rightX, y, { align: "right" });
+        doc.setFontSize(10);
+        doc.setTextColor(79, 70, 229);
+        doc.text(String(data.className), rightX, y, { align: "right" });
+        doc.setTextColor(15, 23, 42);
+    }
+    y += 5.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    const meta = [];
+    if (data.guardianName) meta.push("Parent: " + data.guardianName);
+    if (data.contact) meta.push("Phone: " + data.contact);
+    if (meta.length) {
+        doc.text(meta.join("    "), leftX, y);
         y += 6;
     }
-    drawDoubleLine();
+    hairline(y);
+    y += 6;
 
+    // Table header
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(leftX - 2, y - 4, contentW + 4, 7, 1.2, 1.2, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(100);
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
     doc.text("PARTICULARS", leftX, y);
     doc.text("AMOUNT", rightX, y, { align: "right" });
-    doc.setTextColor(0);
     y += 7;
+    doc.setTextColor(15, 23, 42);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(11.5);
+    doc.setFontSize(10.5);
     let itemsTotal = 0;
-    (data.items || []).forEach(it => {
-        ensureSpace(8);
+    (data.items || []).forEach((it, idx) => {
+        if (idx) hairline(y - 3.2);
         doc.text(String(it.label || ""), leftX, y);
+        doc.setFont("helvetica", "bold");
         doc.text(formatReceiptMoney(it.amount), rightX, y, { align: "right" });
+        doc.setFont("helvetica", "normal");
         itemsTotal += Number(it.amount) || 0;
         y += 7;
     });
-    if ((data.items || []).length > 1) {
-        ensureSpace(10);
-        doc.setDrawColor(160);
-        doc.setLineWidth(0.2);
-        doc.line(leftX + blockW * 0.55, y - 3.5, rightX, y - 3.5);
-        doc.setFont("helvetica", "bold");
-        doc.text("Total", leftX, y + 1);
-        doc.text(formatReceiptMoney(itemsTotal), rightX, y + 1, { align: "right" });
-        doc.setFont("helvetica", "normal");
-        y += 8;
-    }
-    if (data.mode) {
-        ensureSpace(7);
-        doc.setFontSize(10.5);
-        doc.text("Mode: " + data.mode, leftX, y);
-        y += 6.5;
-    }
+
+    // Total strip
+    y += 1;
+    doc.setFillColor(238, 242, 255);
+    doc.roundedRect(leftX - 2, y - 4.2, contentW + 4, 9, 1.5, 1.5, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(accent[0], accent[1], accent[2]);
+    doc.text("Total received", leftX, y + 1.2);
+    doc.text(formatReceiptMoney(itemsTotal), rightX, y + 1.2, { align: "right" });
+    y += 9;
+
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    const words = doc.splitTextToSize(amountInWordsIndian(itemsTotal), contentW);
+    doc.text(words, leftX, y);
+    y += words.length * 4 + 3;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(51, 65, 85);
+    if (data.mode) { doc.text("Payment mode: " + data.mode, leftX, y); y += 5; }
     if (data.note) {
-        doc.setFontSize(10);
-        const noteLines = doc.splitTextToSize("Note: " + data.note, blockW);
-        ensureSpace(noteLines.length * 5 + 2);
+        const noteLines = doc.splitTextToSize("Note: " + data.note, contentW);
         doc.text(noteLines, leftX, y);
-        y += noteLines.length * 5 + 1.5;
+        y += noteLines.length * 4.2 + 1;
+    }
+    if (data.balanceLabel != null) {
+        doc.setTextColor(190, 18, 60);
+        doc.setFont("helvetica", "bold");
+        const bal = `${data.balanceLabel}: ${formatReceiptMoney(data.balanceAmount)}`;
+        const balLines = doc.splitTextToSize(bal, contentW);
+        doc.text(balLines, leftX, y);
+        y += balLines.length * 4.5 + 2;
+        doc.setTextColor(51, 65, 85);
+        doc.setFont("helvetica", "normal");
     }
 
-    drawDoubleLine();
-    if (data.balanceLabel != null) {
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(11);
-        const bal = `${data.balanceLabel}- ${formatReceiptMoney(data.balanceAmount)}`;
-        const balLines = doc.splitTextToSize(bal, blockW);
-        ensureSpace(balLines.length * 5.5 + 2);
-        doc.text(balLines, midX, y, { align: "center" });
-        y += balLines.length * 5.5 + 2;
-    }
-    ensureSpace(8);
+    y += 4;
+    hairline(y);
+    y += 8;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(12.5);
-    doc.text("Thank you!", midX, y, { align: "center" });
-    y += 6;
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Thank you!", leftX, y);
 
     const stampData = await ensureLmStampDataUrl();
+    const stampMaxW = 32, stampMaxH = 32;
+    let stampH = 0;
     if (stampData) {
-        const stampMaxW = 40;
-        const stampMaxH = 40;
         const sAspect = (LM_STAMP_NAT_W || 1) / (LM_STAMP_NAT_H || 1);
         let stampW = stampMaxW;
-        let stampH = stampW / sAspect;
-        if (stampH > stampMaxH) {
-            stampH = stampMaxH;
-            stampW = stampH * sAspect;
-        }
-        ensureSpace(stampH + 4);
-        // Slightly right-aligned under Thank you
-        const stampX = rightX - stampW - 1;
-        try {
-            doc.addImage(stampData, "JPEG", stampX, y, stampW, stampH);
-        } catch (e) {
-            try { doc.addImage(stampData, "PNG", stampX, y, stampW, stampH); } catch (e2) { console.warn("Stamp draw failed", e2); }
-        }
-        y += stampH + 3;
-    } else {
-        y += 2;
+        stampH = stampW / sAspect;
+        if (stampH > stampMaxH) { stampH = stampMaxH; stampW = stampH * sAspect; }
+        const stampX = rightX - stampW;
+        try { doc.addImage(stampData, "JPEG", stampX, y - 2, stampW, stampH); }
+        catch (e) { try { doc.addImage(stampData, "PNG", stampX, y - 2, stampW, stampH); } catch (e2) {} }
     }
-    drawDoubleLine();
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text("Authorised signatory", rightX, y + Math.max(stampH, 10) + 3, { align: "right" });
+    y += Math.max(stampH, 10) + 10;
 
-    if (pageCount === 1) {
-        doc.setDrawColor(190);
-        doc.setLineWidth(0.3);
-        doc.roundedRect(leftX - 8, topY - 8, blockW + 16, (y - 4) - (topY - 8), 3, 3);
-    }
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text((CAMPUS.campusLabel ? CAMPUS.campusLabel + "  ·  " : "") + "Computer-generated receipt", midX, y, { align: "center" });
+    y += 4;
+
+    // Outer card border
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(marginX, cardTop, cardW, Math.max(y - cardTop + 6, 120), 3, 3);
 
     const safeName = (studentName || data.studentName || "student").toString().replace(/[^\w\-]+/g, "_").slice(0, 40);
     const filename = `LM_Receipt_${safeName}_${(payId || Date.now()).toString().slice(-8)}.pdf`;
@@ -3620,12 +3742,42 @@ let currentReceiptPayId = "";
 let currentReceiptText = "";
 let currentReceiptData = null;
 
+function renderReceiptPreviewHtml(data, text) {
+    const box = document.getElementById("receiptPreviewBody");
+    if (!box) return;
+    if (!data) {
+        box.innerHTML = `<pre class="text-[11px] font-mono whitespace-pre-wrap m-0">${escapeHtml(text || "")}</pre>`;
+        return;
+    }
+    const items = (data.items || []).map(it =>
+        `<div class="flex justify-between gap-2"><span>${escapeHtml(it.label || "")}</span><span class="font-bold tabular-nums">₹${Number(it.amount || 0).toLocaleString("en-IN")}</span></div>`
+    ).join("");
+    const total = (data.items || []).reduce((a, it) => a + (Number(it.amount) || 0), 0);
+    box.innerHTML = `
+        <div class="text-center border-b pb-2 mb-2">
+            <p class="text-[10px] font-black uppercase tracking-wider text-indigo-700">Fee receipt</p>
+            <p class="text-[11px] font-semibold text-slate-600">${escapeHtml(formatReceiptDate(data.date))}</p>
+        </div>
+        <div class="space-y-0.5 text-[12px]">
+            <p><span class="text-slate-500">Student</span> · <strong>${escapeHtml(data.studentName || "")}</strong>${data.className ? ` · ${escapeHtml(data.className)}` : ""}</p>
+            ${data.guardianName ? `<p><span class="text-slate-500">Parent</span> · ${escapeHtml(data.guardianName)}</p>` : ""}
+        </div>
+        <div class="mt-2 pt-2 border-t space-y-1">${items}</div>
+        ${(data.items || []).length > 1 ? `<div class="flex justify-between font-black border-t pt-1.5 mt-1.5"><span>Total</span><span class="tabular-nums">₹${total.toLocaleString("en-IN")}</span></div>` : ""}
+        ${data.mode ? `<p class="text-[11px] text-slate-500 mt-1">Mode: ${escapeHtml(data.mode)}</p>` : ""}
+        ${data.balanceLabel != null ? `<p class="text-[11px] text-rose-700 font-semibold mt-1">${escapeHtml(data.balanceLabel)} — ₹${Number(data.balanceAmount || 0).toLocaleString("en-IN")}</p>` : ""}
+    `;
+}
+
 function openReceiptModal(payId, text, data) {
     currentReceiptPayId = payId || "";
     currentReceiptText = text || "";
     currentReceiptData = data || null;
-    document.getElementById("receiptPreviewBody").innerText = currentReceiptText;
-    document.getElementById("receiptModalOverlay").classList.remove("hidden");
+    renderReceiptPreviewHtml(currentReceiptData, currentReceiptText);
+    const overlay = document.getElementById("receiptModalOverlay");
+    const wasHidden = overlay?.classList.contains("hidden");
+    overlay?.classList.remove("hidden");
+    if (wasHidden) lockBodyScroll();
     const shareBtn = document.getElementById("btnShareReceiptPdf");
     if (shareBtn) shareBtn.classList.toggle("hidden", !canSharePdfFiles());
     const hint = document.getElementById("receiptWhatsAppHint");
@@ -3638,7 +3790,10 @@ function openReceiptModal(payId, text, data) {
 }
 
 function closeReceiptModal() {
-    document.getElementById("receiptModalOverlay").classList.add("hidden");
+    const overlay = document.getElementById("receiptModalOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
+    overlay?.classList.add("hidden");
+    if (wasOpen) unlockBodyScroll();
 }
 
 function getCurrentReceiptData() {
@@ -3941,8 +4096,9 @@ let currentActionPanel = "";
 function hideActionPanel() {
     currentActionPanel = "";
     const overlay = document.getElementById("actionModalOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
     if (overlay) overlay.classList.add("hidden");
-    document.body.style.overflow = "";
+    if (wasOpen) unlockBodyScroll();
 }
 
 function showActionPanel(kind) {
@@ -3975,8 +4131,9 @@ function showActionPanel(kind) {
     else body.innerHTML = "";
     body.querySelectorAll(".stu-picker select").forEach(sel => renderStudentPicker(sel.id));
     renderAppIcons(body);
+    const wasHidden = overlay.classList.contains("hidden");
     overlay.classList.remove("hidden");
-    document.body.style.overflow = "hidden";
+    if (wasHidden) lockBodyScroll();
     body.scrollTop = 0;
 }
 
@@ -5246,15 +5403,21 @@ function renderHomeKpis() {
 }
 
 let currentMonthDues = [];
+let currentReminderTab = "monthly";
 const DEFAULT_REMINDER_TEMPLATE = "Dear {parent}, this is a gentle reminder that the {services} fee for {student} for {month} is pending (total ₹{amount}). Kindly pay at the earliest. Please ignore if already paid.\n– {school}";
+const DEFAULT_TERM_REMINDER_TEMPLATE = "Dear {parent}, school fee balance for {student} is pending (₹{amount}). Kindly pay at the earliest. Please ignore if already paid.\n– {school}";
 const REMINDER_SERVICE_LABELS = { Van: "Van", DayCare: "Day Care", OptMonthly: "Monthly" };
 
 function getReminderTemplate() {
+    if (currentReminderTab === "term") {
+        return localStorage.getItem(storageKey("REMINDER_TEMPLATE_TERM")) || DEFAULT_TERM_REMINDER_TEMPLATE;
+    }
     return localStorage.getItem(storageKey("REMINDER_TEMPLATE")) || DEFAULT_REMINDER_TEMPLATE;
 }
 
 function remindersSentKey() {
-    return storageKey("REMINDERS_SENT_" + activeSystemMonthContext);
+    const kind = currentReminderTab === "term" ? "TERM_" : "";
+    return storageKey("REMINDERS_SENT_" + kind + activeSystemMonthContext);
 }
 
 function getRemindersSent() {
@@ -5268,12 +5431,12 @@ function markReminderSent(sid) {
     localStorage.setItem(remindersSentKey(), JSON.stringify(sent));
 }
 
-/** One message per student, combining all of that student's monthly dues. */
-function buildReminderRecipients() {
+/** One message per student for monthly Van / Day Care / Custom Monthly dues. */
+function buildMonthlyReminderRecipients() {
     const bySid = {};
     currentMonthDues.forEach(d => {
         if (!bySid[d.sid]) {
-            const s = globalAppState.students.find(x => (x.StudentID || x.studentid) === d.sid) || {};
+            const s = findStudentBySid(d.sid) || {};
             bySid[d.sid] = {
                 sid: d.sid,
                 student: s.StudentName || s.studentname || "",
@@ -5287,6 +5450,27 @@ function buildReminderRecipients() {
         bySid[d.sid].amount += d.due;
     });
     return Object.values(bySid).sort((a, b) => a.student.localeCompare(b.student));
+}
+
+/** Package / term fee balance reminders. */
+function buildTermReminderRecipients() {
+    return globalAppState.students.filter(isActiveStudent).map(s => {
+        const bal = getPackageBalance(s).balance;
+        if (!(bal > 0)) return null;
+        const sid = s.StudentID || s.studentid;
+        return {
+            sid,
+            student: s.StudentName || s.studentname || "",
+            parent: s.GuardianName || s.guardianname || "Parent",
+            phone: whatsAppPhone(s.Contact || s.contact),
+            items: [`School fee (package) ₹${bal.toLocaleString("en-IN")}`],
+            amount: bal
+        };
+    }).filter(Boolean).sort((a, b) => b.amount - a.amount || a.student.localeCompare(b.student));
+}
+
+function buildReminderRecipients() {
+    return currentReminderTab === "term" ? buildTermReminderRecipients() : buildMonthlyReminderRecipients();
 }
 
 function campusUpiEnabled() {
@@ -5324,9 +5508,9 @@ function fillReminderMessage(template, r) {
     return text;
 }
 
-function openReminderModal() {
+function openReminderModal(tab) {
     renderFrontPageReminders();
-    document.getElementById("reminderTemplate").value = getReminderTemplate();
+    if (tab === "term" || tab === "monthly") currentReminderTab = tab;
     document.getElementById("reminderPeriodLabel").innerText = activeSystemMonthContext;
     const upiHint = document.getElementById("reminderUpiHint");
     if (upiHint) {
@@ -5335,23 +5519,54 @@ function openReminderModal() {
             ? `✓ UPI pay link added automatically (${CAMPUS.upiId})`
             : "Tip: add the school's upiId in campuses.js to include a one-tap UPI pay link.";
     }
-    renderReminderList(true);
-    document.getElementById("reminderModalOverlay").classList.remove("hidden");
+    setReminderTab(currentReminderTab, true);
+    const overlay = document.getElementById("reminderModalOverlay");
+    const wasHidden = overlay?.classList.contains("hidden");
+    overlay?.classList.remove("hidden");
+    if (wasHidden) lockBodyScroll();
 }
 
 function closeReminderModal() {
-    document.getElementById("reminderModalOverlay").classList.add("hidden");
+    const overlay = document.getElementById("reminderModalOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
+    overlay?.classList.add("hidden");
+    if (wasOpen) unlockBodyScroll();
+}
+
+function setReminderTab(tab, forceReload) {
+    currentReminderTab = tab === "term" ? "term" : "monthly";
+    const btnM = document.getElementById("btnReminderTabMonthly");
+    const btnT = document.getElementById("btnReminderTabTerm");
+    if (btnM) {
+        btnM.classList.toggle("bg-white", currentReminderTab === "monthly");
+        btnM.classList.toggle("text-indigo-950", currentReminderTab === "monthly");
+        btnM.classList.toggle("shadow-sm", currentReminderTab === "monthly");
+        btnM.classList.toggle("text-slate-600", currentReminderTab !== "monthly");
+    }
+    if (btnT) {
+        btnT.classList.toggle("bg-white", currentReminderTab === "term");
+        btnT.classList.toggle("text-indigo-950", currentReminderTab === "term");
+        btnT.classList.toggle("shadow-sm", currentReminderTab === "term");
+        btnT.classList.toggle("text-slate-600", currentReminderTab !== "term");
+    }
+    document.getElementById("reminderTemplate").value = getReminderTemplate();
+    renderReminderList(true);
 }
 
 function onReminderTemplateInput() {
     const tpl = document.getElementById("reminderTemplate").value;
-    if (tpl.trim()) localStorage.setItem(storageKey("REMINDER_TEMPLATE"), tpl);
+    if (tpl.trim()) localStorage.setItem(storageKey(currentReminderTab === "term" ? "REMINDER_TEMPLATE_TERM" : "REMINDER_TEMPLATE"), tpl);
     updateReminderPreview();
 }
 
 function resetReminderTemplate() {
-    localStorage.removeItem(storageKey("REMINDER_TEMPLATE"));
-    document.getElementById("reminderTemplate").value = DEFAULT_REMINDER_TEMPLATE;
+    if (currentReminderTab === "term") {
+        localStorage.removeItem(storageKey("REMINDER_TEMPLATE_TERM"));
+        document.getElementById("reminderTemplate").value = DEFAULT_TERM_REMINDER_TEMPLATE;
+    } else {
+        localStorage.removeItem(storageKey("REMINDER_TEMPLATE"));
+        document.getElementById("reminderTemplate").value = DEFAULT_REMINDER_TEMPLATE;
+    }
     updateReminderPreview();
 }
 
@@ -5359,9 +5574,10 @@ function updateReminderPreview() {
     const first = buildReminderRecipients()[0];
     const el = document.getElementById("reminderPreview");
     if (!el) return;
+    const empty = currentReminderTab === "term" ? "No students with package / term balance." : "No monthly dues for this month.";
     el.innerText = first
-        ? fillReminderMessage(document.getElementById("reminderTemplate").value || DEFAULT_REMINDER_TEMPLATE, first)
-        : "No monthly dues for this month.";
+        ? fillReminderMessage(document.getElementById("reminderTemplate").value || getReminderTemplate(), first)
+        : empty;
 }
 
 function renderReminderList(resetChecks) {
@@ -5382,7 +5598,7 @@ function renderReminderList(resetChecks) {
             ${isSent ? '<span class="text-[9px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded uppercase">Sent</span>' : ""}
             ${r.phone ? `<button type="button" onclick="event.preventDefault(); sendReminderTo('${r.sid}')" class="bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-2 py-0.5 rounded text-[10px]">Send</button>` : ""}
         </label>`;
-    }).join("") : '<p class="text-[11px] text-slate-400 text-center py-4">No monthly dues for this month.</p>';
+    }).join("") : `<p class="text-[11px] text-slate-400 text-center py-4">${currentReminderTab === "term" ? "No students with package / term balance." : "No monthly dues for this month."}</p>`;
     updateReminderPreview();
     updateReminderCount();
 }
@@ -5483,9 +5699,17 @@ function openPaymentModal(sid) {
         if (monthlyRateEl) monthlyRateEl.innerText = String(monthlyRate);
     }
 
-    document.getElementById("paymentModalOverlay").classList.remove("hidden");
+    const overlay = document.getElementById("paymentModalOverlay");
+    const wasHidden = overlay?.classList.contains("hidden");
+    overlay?.classList.remove("hidden");
+    if (wasHidden) lockBodyScroll();
 }
-function closePaymentModal() { document.getElementById("paymentModalOverlay").classList.add("hidden"); }
+function closePaymentModal() {
+    const overlay = document.getElementById("paymentModalOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
+    overlay?.classList.add("hidden");
+    if (wasOpen) unlockBodyScroll();
+}
 
 let currentPaymentsModalSid = "";
 let currentPaymentsModalTab = "package";
@@ -5616,9 +5840,17 @@ function openTermPaymentsModal(sid) {
     let defaultSub = hasVan ? "van" : (hasDC ? "daycare" : "opt");
     setPaymentsMonthlySubTab(defaultSub);
     setPaymentsModalTab("package");
-    document.getElementById("termPaymentsModalOverlay").classList.remove("hidden");
+    const overlay = document.getElementById("termPaymentsModalOverlay");
+    const wasHidden = overlay?.classList.contains("hidden");
+    overlay?.classList.remove("hidden");
+    if (wasHidden) lockBodyScroll();
 }
-function closeTermPaymentsModal() { document.getElementById("termPaymentsModalOverlay").classList.add("hidden"); }
+function closeTermPaymentsModal() {
+    const overlay = document.getElementById("termPaymentsModalOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
+    overlay?.classList.add("hidden");
+    if (wasOpen) unlockBodyScroll();
+}
 
 function isShortClosed(sid) {
     return getStudentPayments(sid).some(p => isAdjustmentPayment(p) && isShortCloseRemark(p.Remarks || p.remarks));
@@ -6112,7 +6344,10 @@ function openStudentDetailModal(sid) {
     currentDetailStudentSid = String(sid || "").trim();
     populateStudentDetailForm(s);
     setStudentDetailEditMode(false);
-    document.getElementById("studentDetailModalOverlay").classList.remove("hidden");
+    const overlay = document.getElementById("studentDetailModalOverlay");
+    const wasHidden = overlay?.classList.contains("hidden");
+    overlay?.classList.remove("hidden");
+    if (wasHidden) lockBodyScroll();
 }
 
 let currentDetailStudentSid = "";
@@ -6232,7 +6467,10 @@ function cancelStudentDetailEdit() {
 
 function closeStudentDetailModal() {
     setStudentDetailEditMode(false);
-    document.getElementById("studentDetailModalOverlay").classList.add("hidden");
+    const overlay = document.getElementById("studentDetailModalOverlay");
+    const wasOpen = overlay && !overlay.classList.contains("hidden");
+    overlay?.classList.add("hidden");
+    if (wasOpen) unlockBodyScroll();
 }
 
 function getEditAddLaterAmounts() {
@@ -6792,6 +7030,239 @@ function renderCalendarAgenda() {
     renderHomeEventsTicker();
 }
 
+/* ---------- Enquiries ---------- */
+let currentEnquiryFilter = "Open";
+const DEFAULT_ENQUIRY_REMINDER = "Dear {parent}, following up on your enquiry for {student} ({class}). Please visit or call us at a convenient time.\n– {school}";
+
+function enquiryStatusOf(e) {
+    const st = String(e?.Status || e?.status || "Open").trim();
+    return /^closed$/i.test(st) ? "Closed" : "Open";
+}
+
+function enquiryFollowupIso(e) {
+    return formatToInputDate(e?.FollowupDate || e?.followupdate) || "";
+}
+
+function openEnquiriesDueCount() {
+    const today = new Date().toISOString().substring(0, 10);
+    return (globalAppState.enquiries || []).filter(e => enquiryStatusOf(e) === "Open" && enquiryFollowupIso(e) && enquiryFollowupIso(e) <= today).length;
+}
+
+function updateEnquiryBadges() {
+    const n = openEnquiriesDueCount();
+    ["navBadgeEnquiriesSide", "navBadgeEnquiriesMore", "tileBadgeEnquiries"].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = String(n);
+        el.classList.toggle("hidden", n <= 0);
+    });
+}
+
+function setEnquiryFilter(f) {
+    currentEnquiryFilter = f === "Closed" || f === "All" ? f : "Open";
+    ["Open", "Closed", "All"].forEach(k => {
+        const btn = document.getElementById("btnEnqFilter" + k);
+        if (!btn) return;
+        const on = currentEnquiryFilter === k;
+        btn.classList.toggle("bg-white", on);
+        btn.classList.toggle("shadow-sm", on);
+        btn.classList.toggle("text-indigo-950", on);
+        btn.classList.toggle("text-slate-600", !on);
+    });
+    renderEnquiryList();
+}
+
+function resetEnquiryForm() {
+    const form = document.getElementById("enquiryForm");
+    if (form) form.reset();
+    document.getElementById("enquiryFormID").value = "";
+    document.getElementById("enquiryFormHeader").innerText = "New enquiry";
+    document.getElementById("btnSaveEnquiry").innerText = "Save enquiry";
+    document.getElementById("btnCancelEnquiryEdit")?.classList.add("hidden");
+    const fu = document.getElementById("enqFollowupDate");
+    if (fu) {
+        const d = new Date();
+        d.setDate(d.getDate() + 2);
+        fu.value = d.toISOString().substring(0, 10);
+    }
+    if (document.getElementById("enqClass") && !document.getElementById("enqClass").value) {
+        document.getElementById("enqClass").value = firstClassCode();
+    }
+}
+
+function buildEnquirySheetRow(e) {
+    return [
+        e.EnquiryID || e.enquiryid || "",
+        e.StudentName || e.studentname || "",
+        e.ParentName || e.parentname || "",
+        e.Contact || e.contact || "",
+        e.Class || e.class || "",
+        formatToInputDate(e.FollowupDate || e.followupdate) || (e.FollowupDate || e.followupdate || ""),
+        e.Notes || e.notes || "",
+        enquiryStatusOf(e),
+        formatToInputDate(e.CreatedDate || e.createddate) || (e.CreatedDate || e.createddate || ""),
+        formatToInputDate(e.ClosedDate || e.closeddate) || (e.ClosedDate || e.closeddate || ""),
+        e.ClosedReason || e.closedreason || ""
+    ];
+}
+
+function persistEnquiryRecord(e, isNew) {
+    const id = String(e.EnquiryID || e.enquiryid || "").trim();
+    const idx = globalAppState.enquiries.findIndex(x => String(x.EnquiryID || x.enquiryid || "").trim() === id);
+    if (idx >= 0) globalAppState.enquiries[idx] = { ...globalAppState.enquiries[idx], ...e };
+    else globalAppState.enquiries.push(e);
+    saveLocalCache();
+    postSheetRow({
+        password: CURRENT_GATE_PASSPHRASE,
+        action: isNew ? "addRow" : "updateRow",
+        targetSheet: "Enquiries",
+        rowId: id,
+        rowData: buildEnquirySheetRow(e)
+    });
+    queueBackgroundSync(3500);
+}
+
+async function handleEnquirySubmission(e) {
+    e.preventDefault();
+    const submitBtn = document.getElementById("btnSaveEnquiry");
+    return withBusy(submitBtn, async () => {
+        const existingId = document.getElementById("enquiryFormID")?.value || "";
+        const id = existingId || ("ENQ-" + Date.now());
+        const contact = toTenDigitPhone(document.getElementById("enqContact").value);
+        if (contact.length !== 10) { notify("Enter a valid 10-digit mobile number."); return; }
+        const local = {
+            EnquiryID: id,
+            StudentName: document.getElementById("enqStudentName").value.trim(),
+            ParentName: document.getElementById("enqParentName").value.trim(),
+            Contact: contact,
+            Class: document.getElementById("enqClass").value,
+            FollowupDate: document.getElementById("enqFollowupDate").value,
+            Notes: document.getElementById("enqNotes").value.trim(),
+            Status: existingId ? enquiryStatusOf(findEnquiryById(existingId) || { Status: "Open" }) : "Open",
+            CreatedDate: existingId ? (findEnquiryById(existingId)?.CreatedDate || findEnquiryById(existingId)?.createddate || new Date().toISOString().substring(0, 10)) : new Date().toISOString().substring(0, 10),
+            ClosedDate: existingId ? (findEnquiryById(existingId)?.ClosedDate || findEnquiryById(existingId)?.closeddate || "") : "",
+            ClosedReason: existingId ? (findEnquiryById(existingId)?.ClosedReason || findEnquiryById(existingId)?.closedreason || "") : ""
+        };
+        persistEnquiryRecord(local, !existingId);
+        resetEnquiryForm();
+        renderEnquiryList();
+        updateEnquiryBadges();
+        notify(existingId ? "Enquiry updated." : "Enquiry saved.");
+    }, "Saving…");
+}
+
+function findEnquiryById(id) {
+    const want = String(id || "").trim();
+    return (globalAppState.enquiries || []).find(x => String(x.EnquiryID || x.enquiryid || "").trim() === want) || null;
+}
+
+function editEnquiry(id) {
+    const e = findEnquiryById(id);
+    if (!e) return;
+    document.getElementById("enquiryFormID").value = e.EnquiryID || e.enquiryid;
+    document.getElementById("enqStudentName").value = e.StudentName || e.studentname || "";
+    document.getElementById("enqParentName").value = e.ParentName || e.parentname || "";
+    document.getElementById("enqContact").value = toTenDigitPhone(e.Contact || e.contact);
+    document.getElementById("enqClass").value = canonicalClassCode(e.Class || e.class) || firstClassCode();
+    document.getElementById("enqFollowupDate").value = enquiryFollowupIso(e);
+    document.getElementById("enqNotes").value = e.Notes || e.notes || "";
+    document.getElementById("enquiryFormHeader").innerText = "Edit enquiry";
+    document.getElementById("btnSaveEnquiry").innerText = "Update enquiry";
+    document.getElementById("btnCancelEnquiryEdit")?.classList.remove("hidden");
+    document.getElementById("enquiryForm")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function closeEnquiry(id) {
+    const e = findEnquiryById(id);
+    if (!e) return;
+    if (!await appConfirm("Close this enquiry? It will move to Closed.")) return;
+    const updated = {
+        ...e,
+        Status: "Closed",
+        ClosedDate: new Date().toISOString().substring(0, 10),
+        ClosedReason: "Closed"
+    };
+    persistEnquiryRecord(updated, false);
+    renderEnquiryList();
+    updateEnquiryBadges();
+    notify("Enquiry closed.");
+}
+
+async function reopenEnquiry(id) {
+    const e = findEnquiryById(id);
+    if (!e) return;
+    const updated = { ...e, Status: "Open", ClosedDate: "", ClosedReason: "" };
+    persistEnquiryRecord(updated, false);
+    renderEnquiryList();
+    updateEnquiryBadges();
+    notify("Enquiry reopened.");
+}
+
+function sendEnquiryReminder(id) {
+    const e = findEnquiryById(id);
+    if (!e) return;
+    const phone = whatsAppPhone(e.Contact || e.contact);
+    if (!phone) { notify("No 10-digit mobile number on this enquiry."); return; }
+    const values = {
+        parent: e.ParentName || e.parentname || "Parent",
+        student: e.StudentName || e.studentname || "",
+        class: classLabel(e.Class || e.class) || (e.Class || e.class || ""),
+        school: CAMPUS.receiptHeader || CAMPUS.brandName || ""
+    };
+    const text = DEFAULT_ENQUIRY_REMINDER.replace(/\{(\w+)\}/g, (m, k) => (values[k] != null ? values[k] : m));
+    openWhatsApp(phone, text);
+}
+
+function renderEnquiryList() {
+    const box = document.getElementById("enquiryList");
+    if (!box) return;
+    const q = (document.getElementById("enqSearch")?.value || "").toLowerCase().trim();
+    const today = new Date().toISOString().substring(0, 10);
+    let list = (globalAppState.enquiries || []).slice();
+    if (currentEnquiryFilter !== "All") list = list.filter(e => enquiryStatusOf(e) === currentEnquiryFilter);
+    if (q) {
+        list = list.filter(e => {
+            const blob = `${e.StudentName || ""} ${e.ParentName || ""} ${e.Contact || ""} ${e.studentname || ""} ${e.parentname || ""} ${e.contact || ""}`.toLowerCase();
+            return blob.includes(q);
+        });
+    }
+    list.sort((a, b) => {
+        const fa = enquiryFollowupIso(a) || "9999", fb = enquiryFollowupIso(b) || "9999";
+        if (fa !== fb) return fa.localeCompare(fb);
+        return String(b.EnquiryID || "").localeCompare(String(a.EnquiryID || ""));
+    });
+    if (!list.length) {
+        box.innerHTML = `<p class="text-[12px] text-slate-400 text-center py-8 bg-white border rounded-2xl">No enquiries here yet.</p>`;
+        updateEnquiryBadges();
+        return;
+    }
+    box.innerHTML = list.map(e => {
+        const id = e.EnquiryID || e.enquiryid;
+        const st = enquiryStatusOf(e);
+        const fu = enquiryFollowupIso(e);
+        const overdue = st === "Open" && fu && fu <= today;
+        const cls = classLabel(e.Class || e.class) || (e.Class || e.class || "");
+        return `<div class="bg-white border rounded-2xl p-3.5 space-y-2 ${overdue ? "border-rose-200" : ""}">
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="font-bold text-slate-900 truncate">${escapeHtml(e.StudentName || e.studentname || "")} <span class="text-slate-400 font-semibold">· ${escapeHtml(cls)}</span></p>
+                    <p class="text-[11.5px] text-slate-500 truncate">${escapeHtml(e.ParentName || e.parentname || "")} · ${escapeHtml(e.Contact || e.contact || "")}</p>
+                </div>
+                <span class="pill ${st === "Open" ? (overdue ? "pill-red" : "pill-indigo") : "pill"}">${st === "Open" ? (overdue ? "Due" : "Open") : "Closed"}</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Follow-up: <strong class="${overdue ? "text-rose-600" : ""}">${fu || "—"}</strong>${e.Notes || e.notes ? ` · ${escapeHtml(String(e.Notes || e.notes).slice(0, 80))}` : ""}</p>
+            <div class="flex flex-wrap gap-1.5">
+                ${st === "Open" ? `<button type="button" onclick="sendEnquiryReminder('${id}')" class="btn-secondary btn-sm">WhatsApp</button>` : ""}
+                <button type="button" onclick="editEnquiry('${id}')" class="btn-secondary btn-sm">Edit</button>
+                ${st === "Open"
+                    ? `<button type="button" onclick="closeEnquiry('${id}')" class="btn-secondary btn-sm">Close</button>`
+                    : `<button type="button" onclick="reopenEnquiry('${id}')" class="btn-secondary btn-sm">Reopen</button>`}
+            </div>
+        </div>`;
+    }).join("");
+    updateEnquiryBadges();
+}
+
 async function handleEventSubmission(e) {
     e.preventDefault();
     const submitBtn = e.target.querySelector('button[type="submit"]') || document.getElementById("btnSaveEvent");
@@ -6863,6 +7334,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const doj = document.getElementById("intakeDOJ");
     if (doj) doj.value = now.toISOString().substring(0, 10);
     handleFormBillingTypeChange("Regular");
+    resetEnquiryForm();
     tryRestoreSession();
     ensureLmLogoDataUrl();
     ensureLmStampDataUrl();
