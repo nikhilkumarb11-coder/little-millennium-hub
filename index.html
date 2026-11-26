@@ -2437,12 +2437,18 @@ function showView(viewId, opts = {}) {
         feeCheckStudentSid = "";
         feeBulkMode = false;
         feeBulkSelected.clear();
+        // Fees month picker is temporary — home & next Fees visit always use calendar month
+        activeSystemMonthContext = getMonthYearLabel();
     }
 
     if (viewId === "search") renderStudentCards();
     if (viewId === "edit") { hideActionPanel(); }
-    if (viewId === "fees") renderFrontPageReminders();
+    if (viewId === "fees") {
+        activeSystemMonthContext = getMonthYearLabel();
+        renderFrontPageReminders();
+    }
     if (viewId === "rosters") renderCohortHeadcounts();
+    if (viewId === "home") renderHomeKpis();
     if (viewId === "finances" || viewId === "expenses") renderFinanceLedger();
     if (viewId === "expenses") {
         const d = document.getElementById("expenseInputDate");
@@ -5405,6 +5411,22 @@ async function settleSelectedDues() {
     }), "Saving…");
 }
 
+/** Pending Van / Day Care / Custom Monthly dues for a billing period (excludes frozen). */
+function collectPendingServiceDues(periodLabel) {
+    const period = normalizeMonthYear(periodLabel) || periodLabel || getMonthYearLabel();
+    const dues = [];
+    globalAppState.students.filter(isActiveStudent).forEach(s => {
+        const sid = s.StudentID || s.studentid;
+        MONTHLY_SERVICE_KEYS.forEach(key => {
+            const b = getServiceBilling(s, key, period);
+            if (!b.active || b.frozenThisMonth) return;
+            const due = Math.max(0, Number(b.due) || 0);
+            if (due > 0) dues.push({ sid, serviceKey: key, due });
+        });
+    });
+    return dues;
+}
+
 function renderFrontPageReminders() {
     const vanBox = document.getElementById("containerVanReminders");
     const dcBox = document.getElementById("containerDayCareReminders");
@@ -5432,7 +5454,7 @@ function renderFrontPageReminders() {
             const frozen = !!b.frozenThisMonth;
             const due = Math.max(0, Number(b.due) || 0);
             const settled = !frozen && due <= 0;
-            // Badges / WhatsApp / bulk settle: only real money pending
+            // Fee Check / WhatsApp / bulk settle for the Fees billing month
             if (!frozen && due > 0) currentMonthDues.push({ sid, serviceKey: key, due });
             dueEntries.push({
                 s, sid, name, serviceKey: key, due,
@@ -5442,6 +5464,8 @@ function renderFrontPageReminders() {
             });
         });
     });
+    // Home tile / badges always use calendar current month — not the Fees month picker
+    homeDashboardDues = collectPendingServiceDues(getMonthYearLabel());
 
     const validKeys = new Set(currentMonthDues.map(d => d.sid + "|" + d.serviceKey));
     [...feeBulkSelected].forEach(k => { if (!validKeys.has(k)) feeBulkSelected.delete(k); });
@@ -5507,7 +5531,7 @@ function renderFrontPageReminders() {
     refreshFeeClassOptions();
     updateFeeBulkBar();
 
-    ["tileBadgeFees", "navBadgeFeesSide", "navBadgeFeesBottom"].forEach(id => updateTileBadge(id, currentMonthDues.length));
+    ["tileBadgeFees", "navBadgeFeesSide", "navBadgeFeesBottom"].forEach(id => updateTileBadge(id, homeDashboardDues.length));
     const remModal = document.getElementById("reminderModalOverlay");
     if (remModal && !remModal.classList.contains("hidden")) renderReminderList();
     renderHomeKpis();
@@ -5521,9 +5545,10 @@ function formatCompactInr(n) {
     return "₹" + v.toLocaleString("en-IN");
 }
 
-/** Home "At a glance" card: money in this calendar month / today, and monthly dues for the selected fee period. */
+/** Home "At a glance": collections this calendar month / today, and monthly dues through the current month. */
 function renderHomeKpis() {
     const now = new Date();
+    const calendarMonth = getMonthYearLabel(now);
     const monthPrefix = todayIsoLocal().slice(0, 7);
     const today = todayIsoLocal();
     let month = 0, day = 0;
@@ -5535,8 +5560,11 @@ function renderHomeKpis() {
         month += amt;
         if (d === today) day += amt;
     });
-    const pending = currentMonthDues.reduce((a, d) => a + (Number(d.due) || 0), 0);
-    const parents = new Set(currentMonthDues.map(d => d.sid)).size;
+    // Always calendar current month — independent of Fees month picker
+    homeDashboardDues = collectPendingServiceDues(calendarMonth);
+    const pending = homeDashboardDues.reduce((a, d) => a + (Number(d.due) || 0), 0);
+    const parents = new Set(homeDashboardDues.map(d => d.sid)).size;
+    ["tileBadgeFees", "navBadgeFeesSide", "navBadgeFeesBottom"].forEach(id => updateTileBadge(id, homeDashboardDues.length));
     const setT = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
     setT("homeKpiMonth", `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`);
     setT("homeKpiCollected", formatCompactInr(month));
@@ -5549,7 +5577,8 @@ function renderHomeKpis() {
     renderHomeSidePanel();
 }
 
-let currentMonthDues = [];
+let currentMonthDues = []; // pending dues for Fees billing month (activeSystemMonthContext)
+let homeDashboardDues = []; // pending dues through calendar current month (Home + badges)
 let currentReminderTab = "monthly";
 const DEFAULT_REMINDER_TEMPLATE = "Dear {parent}, this is a gentle reminder that the {services} fee for {student} for {month} is pending (total ₹{amount}). Kindly pay at the earliest. Please ignore if already paid.\n– {school}";
 const DEFAULT_TERM_REMINDER_TEMPLATE = "Dear {parent}, school fee balance for {student} is pending (₹{amount}). Kindly pay at the earliest. Please ignore if already paid.\n– {school}";
@@ -7111,21 +7140,23 @@ function renderHomeEventsTicker() {
     renderHomeSidePanel();
 }
 
-/** Dashboard lists: biggest monthly dues for the selected month and the next events. */
+/** Dashboard lists: biggest monthly dues through the calendar current month, and upcoming events. */
 function renderHomeSidePanel() {
     const duesBox = document.getElementById("homeSideDues");
     const eventsBox = document.getElementById("homeSideEvents");
     if (!duesBox || !eventsBox) return;
     const SERVICE_NAMES = { Van: "Van", DayCare: "Day Care", OptMonthly: "Monthly" };
+    const calendarMonth = getMonthYearLabel();
+    const dues = homeDashboardDues.length ? homeDashboardDues : collectPendingServiceDues(calendarMonth);
     const bySid = new Map();
-    currentMonthDues.forEach(d => {
+    dues.forEach(d => {
         const row = bySid.get(d.sid) || { sid: d.sid, due: 0, services: [] };
         row.due += d.due;
         row.services.push(SERVICE_NAMES[d.serviceKey] || d.serviceKey);
         bySid.set(d.sid, row);
     });
     const monthEl = document.getElementById("homeSideMonth");
-    if (monthEl) monthEl.textContent = `${activeSystemMonthContext.replace("-", " ")} · ${bySid.size} student${bySid.size === 1 ? "" : "s"}`;
+    if (monthEl) monthEl.textContent = `${calendarMonth.replace("-", " ")} · ${bySid.size} student${bySid.size === 1 ? "" : "s"}`;
     const rows = [...bySid.values()].sort((a, b) => b.due - a.due).slice(0, 8);
     duesBox.innerHTML = rows.length ? rows.map((r, i) => {
         const s = findStudentBySid(r.sid);
