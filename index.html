@@ -794,6 +794,13 @@
                             <option value="overdue">Overdue first</option>
                         </select>
                     </div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <select id="feeFilterStatus" onchange="setFeeCheckOption('status', this.value)" class="fee-tool-select col-span-3 sm:col-span-1" aria-label="Status">
+                            <option value="pending">Show: Pending &amp; frozen</option>
+                            <option value="settled">Show: Settled</option>
+                            <option value="all">Show: All</option>
+                        </select>
+                    </div>
                     <div class="flex items-center gap-2 min-h-[1.75rem]">
                         <button type="button" id="feeStudentChip" onclick="clearFeeStudentFilter()" class="hidden pill pill-indigo">Only: <span id="feeStudentChipName"></span> ✕</button>
                         <span id="feeOverdueSummary" class="text-[12px] font-medium text-slate-500 flex-1 truncate"></span>
@@ -974,8 +981,8 @@
                     </div>
                     <div class="grid grid-cols-3 gap-2.5">
                         <div class="card mini-stat"><p class="l">Avg regular fee</p><p class="v" id="kpiAvgRegularFee">₹0</p><p class="s">Per student</p></div>
-                        <div class="card mini-stat"><p class="l"><span class="dot bg-sky-500"></span>Van / month</p><p class="v" id="kpiVanMonthly">₹0</p><p class="s !text-emerald-600" id="kpiVanCollected">Coll ₹0</p></div>
-                        <div class="card mini-stat"><p class="l"><span class="dot bg-violet-500"></span>Day Care / month</p><p class="v" id="kpiDayCareMonthly">₹0</p><p class="s !text-emerald-600" id="kpiDayCareCollected">Coll ₹0</p></div>
+                        <div class="card mini-stat"><p class="l"><span class="dot bg-sky-500"></span>Avg van fee</p><p class="v" id="kpiVanMonthly">₹0</p><p class="s">Per opted student</p><p class="s !text-emerald-600" id="kpiVanCollected">Coll ₹0</p></div>
+                        <div class="card mini-stat"><p class="l"><span class="dot bg-violet-500"></span>Avg day care</p><p class="v" id="kpiDayCareMonthly">₹0</p><p class="s">Per opted student</p><p class="s !text-emerald-600" id="kpiDayCareCollected">Coll ₹0</p></div>
                     </div>
                     <div class="bg-white p-4 rounded-2xl border space-y-3">
                         <h4 class="sec-head !p-0">Expenses tracker</h4>
@@ -1728,7 +1735,7 @@ function isRateChangeRemark(remarks) {
 }
 function isServicePayment(remarks, key) {
     const r = (remarks || "").toString();
-    if (isShortCloseRemark(r) || isRateChangeRemark(r)) return false;
+    if (isShortCloseRemark(r) || isRateChangeRemark(r) || isMonthMetaRemark(r)) return false;
     if (key === "Van") return r.includes("Van");
     if (key === "DayCare") return r.includes("DayCare") || r.includes("Day Care");
     if (key === "OptMonthly") return r.includes("OptMonthly");
@@ -1760,7 +1767,7 @@ function getOneTimeTuitionBilled(s) {
 }
 function isTermPayment(remarks) {
     const r = (remarks || "").toString();
-    if (!r || r.includes("Admission Record Initialized") || isRateChangeRemark(r)) return false;
+    if (!r || r.includes("Admission Record Initialized") || isRateChangeRemark(r) || isMonthMetaRemark(r)) return false;
     if (isShortCloseRemark(r)) return true;
     if (r.includes("Van") || r.includes("DayCare") || r.includes("Day Care") || r.includes("OptMonthly")) return false;
     return true;
@@ -1831,14 +1838,42 @@ function updateIntakeTotalsSummary() {
 function getStudentReceivables(s) {
     return getOneTimeTuitionBilled(s) + MONTHLY_SERVICE_KEYS.reduce((sum, key) => sum + getServiceBilling(s, key).billed, 0);
 }
-function getOrCreateMonthPaymentMeta(sid, periodLabel = activeSystemMonthContext) {
-    const want = normalizeMonthYear(periodLabel) || periodLabel;
-    return getStudentPayments(sid).find(x => normalizeMonthYear(x.MonthYear || x.monthyear) === want
-        && !isRateChangeRemark(x.Remarks || x.remarks)) || null;
-}
 
 const MONTHLY_SERVICE_KEYS = ["Van", "DayCare", "OptMonthly"];
 const SERVICE_LABELS = { Van: "Van", DayCare: "Day Care", OptMonthly: "Custom Monthly" };
+const MONTH_META_REMARK = "Month Meta";
+
+/** Stable Fee_Payments id for per-month freeze flags (not a real payment). */
+function monthMetaPaymentId(sid, periodLabel) {
+    const want = normalizeMonthYear(periodLabel) || periodLabel;
+    return "META-" + sid + "-" + want;
+}
+function isMonthMetaRemark(remarks) {
+    const r = String(remarks || "");
+    return r === MONTH_META_REMARK || r.startsWith(MONTH_META_REMARK + " ");
+}
+/** Prefer dedicated META-{sid}-{period} row; fall back to any row that already holds NullifiedServices. */
+function getOrCreateMonthPaymentMeta(sid, periodLabel = activeSystemMonthContext) {
+    const want = normalizeMonthYear(periodLabel) || periodLabel;
+    const pays = getStudentPayments(sid).filter(x =>
+        normalizeMonthYear(x.MonthYear || x.monthyear) === want && !isRateChangeRemark(x.Remarks || x.remarks)
+    );
+    if (!pays.length) return null;
+    const metaId = monthMetaPaymentId(sid, want);
+    return pays.find(p => String(p.PaymentID || p.paymentid) === metaId)
+        || pays.find(p => isMonthMetaRemark(p.Remarks || p.remarks))
+        || pays.find(p => (p.NullifiedServices || p.nullifiedservices || "").toString().trim())
+        || pays[0]
+        || null;
+}
+function getMonthNullifiedFlags(sid, periodLabel = activeSystemMonthContext) {
+    const row = getOrCreateMonthPaymentMeta(sid, periodLabel);
+    if (!row) return [];
+    return (row.NullifiedServices || row.nullifiedservices || "").toString().split(",").map(x => x.trim()).filter(Boolean);
+}
+function isServiceFrozenForMonth(sid, key, periodLabel = activeSystemMonthContext) {
+    return getMonthNullifiedFlags(sid, periodLabel).includes(key);
+}
 
 function monthIndexOf(label) {
     const p = parseMonthYearLabel(normalizeMonthYear(label));
@@ -1883,14 +1918,27 @@ function getServiceBilling(s, key, periodLabel = activeSystemMonthContext) {
     const changes = getServiceRateChanges(sid, key);
     let billed = 0;
     let rate = current;
-    if (end == null) billed = elapsed * current;
-    else {
-        for (let i = end - elapsed + 1; i <= end; i++) billed += serviceRateForMonth(current, i, changes);
+    const frozenThisMonth = isServiceFrozenForMonth(sid, key, periodLabel);
+    if (end == null) {
+        // No parseable period — cannot attribute freezes per month; bill at current rate only for unfrozen view.
+        billed = frozenThisMonth ? Math.max(0, (elapsed - 1) * current) : elapsed * current;
+    } else {
+        for (let i = end - elapsed + 1; i <= end; i++) {
+            const label = monthLabelOfIndex(i);
+            // Freeze = not opted that month → never bill, never carry into later months
+            if (isServiceFrozenForMonth(sid, key, label)) continue;
+            billed += serviceRateForMonth(current, i, changes);
+        }
         if (elapsed > 0) rate = serviceRateForMonth(current, end, changes);
     }
     let paid = 0;
     getStudentPayments(sid).forEach(p => { if (isServicePayment(p.Remarks || p.remarks, key)) paid += Number(p.AmountPaid || p.amountpaid) || 0; });
-    return { billed, paid, due: billed - paid, rate, active: billed > 0 || current > 0 };
+    const due = billed - paid;
+    return {
+        billed, paid, due, rate,
+        active: billed > 0 || current > 0 || frozenThisMonth,
+        frozenThisMonth
+    };
 }
 function joiningMonthLabel(s) {
     const now = getMonthYearLabel();
@@ -2710,11 +2758,34 @@ const pendingSheetWrites = new Map();
 /** Recent local student saves — kept until the Sheet reflects them, so sync cannot wipe an edit. */
 const recentLocalStudentWrites = new Map();
 const RECENT_STUDENT_WRITE_MS = 120000;
+/** Recent local Fee_Payments writes (freeze meta, settles) — same race protection as students. */
+const recentLocalPaymentWrites = new Map();
+const RECENT_PAYMENT_WRITE_MS = 120000;
 
 function rememberLocalStudentWrite(s) {
     const sid = String(s?.StudentID || s?.studentid || "").trim();
     if (!sid) return;
     recentLocalStudentWrites.set(sid, { at: Date.now(), student: JSON.parse(JSON.stringify(s)) });
+}
+
+function buildPaymentSheetRow(p) {
+    return [
+        p.PaymentID || p.paymentid || "",
+        p.StudentID || p.studentid || "",
+        normalizeMonthYear(p.MonthYear || p.monthyear) || (p.MonthYear || p.monthyear || ""),
+        Number(p.AmountPaid || p.amountpaid) || 0,
+        p.PaymentDate || p.paymentdate || "",
+        p.PaymentMode || p.paymentmode || "Cash",
+        p.Remarks || p.remarks || "",
+        p.Status || p.status || "Active",
+        p.NullifiedServices || p.nullifiedservices || ""
+    ];
+}
+
+function rememberLocalPaymentWrite(p) {
+    const id = String(p?.PaymentID || p?.paymentid || "").trim();
+    if (!id) return;
+    recentLocalPaymentWrites.set(id, { at: Date.now(), payment: JSON.parse(JSON.stringify(p)) });
 }
 
 /** Prefer a recent local student edit over stale Sheet data, and re-push if needed. */
@@ -2744,6 +2815,50 @@ function reconcileStudentsFromServer(serverStudents) {
         });
         return merged;
     });
+}
+
+/** Keep recent freeze/settle rows that the Sheet has not reflected yet. */
+function reconcilePaymentsFromServer(serverPayments) {
+    const now = Date.now();
+    const byId = new Map();
+    (serverPayments || []).forEach(p => {
+        const id = String(p.PaymentID || p.paymentid || "").trim();
+        if (id) byId.set(id, p);
+    });
+    recentLocalPaymentWrites.forEach((entry, id) => {
+        if (now - entry.at > RECENT_PAYMENT_WRITE_MS) {
+            recentLocalPaymentWrites.delete(id);
+            return;
+        }
+        const local = entry.payment;
+        const server = byId.get(id);
+        const localRow = JSON.stringify(buildPaymentSheetRow(local));
+        if (!server) {
+            byId.set(id, local);
+            postSheetRow({
+                password: CURRENT_GATE_PASSPHRASE,
+                action: "addRow",
+                targetSheet: "Fee_Payments",
+                rowData: buildPaymentSheetRow(local)
+            });
+            return;
+        }
+        const serverRow = JSON.stringify(buildPaymentSheetRow(server));
+        if (localRow === serverRow) {
+            recentLocalPaymentWrites.delete(id);
+            return;
+        }
+        const merged = { ...server, ...local };
+        byId.set(id, merged);
+        postSheetRow({
+            password: CURRENT_GATE_PASSPHRASE,
+            action: "updateRow",
+            targetSheet: "Fee_Payments",
+            rowId: id,
+            rowData: buildPaymentSheetRow(merged)
+        });
+    });
+    return [...byId.values()];
 }
 
 async function postSheetRowFetch(payload) {
@@ -2925,11 +3040,11 @@ async function refreshApplicationState(showUserAlert) {
         }
         if (result.success) {
             globalAppState.students = reconcileStudentsFromServer(stripStudentPhotos(result.data.students || []));
-            globalAppState.payments = (result.data.payments || []).map(p => {
+            globalAppState.payments = reconcilePaymentsFromServer((result.data.payments || []).map(p => {
                 const my = normalizeMonthYear(p.MonthYear || p.monthyear);
                 if (my) { p.MonthYear = my; if (p.monthyear != null) p.monthyear = my; }
                 return p;
-            });
+            }));
             globalAppState.expenses = result.data.expenses || [];
             globalAppState.events = (result.data.events || []).map(ev => {
                 const t = formatEventTime(ev.Time || ev.time);
@@ -4523,12 +4638,9 @@ function studentOutstandingParts(s) {
     const parts = [];
     const pkg = getPackageBalance(s).balance;
     if (pkg > 0) parts.push({ label: "Package", amt: pkg });
-    const sid = s.StudentID || s.studentid;
-    const flags = ((getOrCreateMonthPaymentMeta(sid) || {}).NullifiedServices || "").toString().split(",").map(x => x.trim());
     MONTHLY_SERVICE_KEYS.forEach(key => {
         const b = getServiceBilling(s, key);
-        const due = flags.includes(key) ? b.due - b.rate : b.due;
-        if (b.active && due > 0) parts.push({ label: SERVICE_LABELS[key], amt: due, key });
+        if (b.active && b.due > 0 && !b.frozenThisMonth) parts.push({ label: SERVICE_LABELS[key], amt: b.due, key });
     });
     return parts;
 }
@@ -5127,6 +5239,7 @@ function filterCohort(type, btn) {
 let feeCheckSort = "default";
 let feeCheckClass = "ALL";
 let feeCheckService = "ALL";
+let feeCheckStatus = "pending"; // pending | settled | all
 let feeCheckStudentSid = "";
 let feeBulkMode = false;
 const feeBulkSelected = new Set();
@@ -5135,42 +5248,60 @@ let feeVisibleDueKeys = [];
 const FEE_MODE_PREFIX = { Van: "mode-van", DayCare: "mode-dc", OptMonthly: "mode-opt" };
 
 function feeDueCardHtml(e) {
-    const { sid, serviceKey, due, frozen, months } = e;
+    const { sid, serviceKey, due, frozen, months, settled } = e;
     const prefix = FEE_MODE_PREFIX[serviceKey];
     const key = sid + "|" + serviceKey;
     const picked = feeBulkSelected.has(key);
     const hasPhone = !!whatsAppPhone(e.s.Contact || e.s.contact);
-    const overdueTag = months >= 2
-        ? `<span class="pill pill-red" title="${months} months unpaid">Overdue · ${months} mo</span>` : "";
+    const statusTag = frozen
+        ? `<span class="pill pill-amber" title="Not opted this month">Frozen</span>`
+        : (settled
+            ? `<span class="pill pill-green">Settled</span>`
+            : (months >= 2 ? `<span class="pill pill-red" title="${months} months unpaid">Overdue · ${months} mo</span>` : ""));
     const cls = isPureDayCareStudent(e.s) ? "Day Care" : classLabel(e.s.Class || e.s.class);
+    const canBulkPick = feeBulkMode && !frozen && !settled && due > 0;
     const pick = feeBulkMode
-        ? `<input type="checkbox" class="w-4 h-4 flex-shrink-0" ${picked ? "checked" : ""} onchange="toggleDueSelection('${key}', this.checked)" aria-label="Select ${escapeHtml(e.name)}">` : "";
+        ? (canBulkPick
+            ? `<input type="checkbox" class="w-4 h-4 flex-shrink-0" ${picked ? "checked" : ""} onchange="toggleDueSelection('${key}', this.checked)" aria-label="Select ${escapeHtml(e.name)}">`
+            : `<span class="w-4 h-4 flex-shrink-0"></span>`)
+        : "";
     const waIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.5A8.4 8.4 0 1 1 21 11.5z"/></svg>';
-    return `
-        <div class="fee-row ${picked ? "is-picked" : ""}">
-            <div class="flex items-center gap-2.5">${pick}
-                <button type="button" onclick="openStudentProfile('${sid}')" class="flex-1 min-w-0 text-left">
-                    <span class="block text-[13.5px] font-semibold text-slate-900 truncate">${escapeHtml(e.name)}</span>
-                    <span class="flex items-center gap-1.5 mt-0.5 text-[12px] text-slate-500 min-w-0"><span class="truncate">${escapeHtml(cls)}</span>${overdueTag}</span>
-                </button>
-                ${hasPhone && !feeBulkMode ? `<button type="button" onclick="sendSingleReminder('${sid}')" title="Send WhatsApp reminder" aria-label="Send WhatsApp reminder" class="icon-btn wa">${waIcon}</button>` : ""}
-                <span class="text-[14px] font-semibold text-slate-900 tabular-nums">₹${due.toLocaleString("en-IN")}</span></div>
-            ${feeBulkMode ? "" : `<div class="fee-row-actions">
-                <label class="fee-freeze" title="Skip this month's charge">
-                    <input type="checkbox" onchange="toggleReminderNullify('${sid}','${serviceKey}',this.checked)" ${frozen ? "checked" : ""}>
-                    <span>Freeze</span>
-                </label>
-                <div class="flex items-center gap-1.5 ml-auto">
+    const amountHtml = frozen
+        ? `<span class="text-[13px] font-semibold text-amber-700">Not opted</span>`
+        : (settled
+            ? `<span class="text-[13px] font-semibold text-emerald-700">₹0</span>`
+            : `<span class="text-[14px] font-semibold text-slate-900 tabular-nums">₹${due.toLocaleString("en-IN")}</span>`);
+    const canSettle = !feeBulkMode && !frozen && !settled && due > 0;
+    const settleControls = canSettle
+        ? `<div class="flex items-center gap-1.5 ml-auto">
                     <label class="fee-amt"><span>₹</span><input type="number" id="${prefix}-amt-${sid}" value="${due}" min="1" max="${due}" inputmode="numeric"
                         oninput="onSettleAmountInput('${prefix}','${sid}',${due})" aria-label="Amount"></label>
                     <select id="${prefix}-${sid}" class="fee-mode" aria-label="Payment mode"><option value="Cash">Cash</option><option value="UPI">UPI</option></select>
                     <button type="button" onclick="commitReminderSettlement('${sid}','${serviceKey}',${due})" class="fee-settle">Settle</button>
-                </div>
-            </div>
-            <label id="${prefix}-closewrap-${sid}" class="hidden flex items-center justify-end gap-1.5 mt-2 text-[12px] text-amber-700 font-medium">
+                </div>`
+        : "";
+    const waiveRow = canSettle
+        ? `<label id="${prefix}-closewrap-${sid}" class="hidden flex items-center justify-end gap-1.5 mt-2 text-[12px] text-amber-700 font-medium">
                 <input type="checkbox" id="${prefix}-close-${sid}">
                 <span id="${prefix}-closelbl-${sid}">Close this month (waive rest)</span>
-            </label>`}
+            </label>`
+        : "";
+    return `
+        <div class="fee-row ${picked ? "is-picked" : ""} ${frozen ? "is-frozen" : ""} ${settled ? "is-settled" : ""}">
+            <div class="flex items-center gap-2.5">${pick}
+                <button type="button" onclick="openStudentProfile('${sid}')" class="flex-1 min-w-0 text-left">
+                    <span class="block text-[13.5px] font-semibold text-slate-900 truncate">${escapeHtml(e.name)}</span>
+                    <span class="flex items-center gap-1.5 mt-0.5 text-[12px] text-slate-500 min-w-0"><span class="truncate">${escapeHtml(cls)}</span>${statusTag}</span>
+                </button>
+                ${hasPhone && !feeBulkMode && !settled && !frozen ? `<button type="button" onclick="sendSingleReminder('${sid}')" title="Send WhatsApp reminder" aria-label="Send WhatsApp reminder" class="icon-btn wa">${waIcon}</button>` : ""}
+                ${amountHtml}</div>
+            ${feeBulkMode ? "" : `<div class="fee-row-actions">
+                <label class="fee-freeze" title="Not opted this month — no charge and no carry-forward">
+                    <input type="checkbox" onchange="toggleReminderNullify('${sid}','${serviceKey}',this.checked)" ${frozen ? "checked" : ""}>
+                    <span>Freeze</span>
+                </label>
+                ${settleControls}
+            </div>${waiveRow}`}
         </div>`;
 }
 
@@ -5187,12 +5318,15 @@ function refreshFeeClassOptions() {
     if (svc) svc.value = feeCheckService;
     const sort = document.getElementById("feeSort");
     if (sort) sort.value = feeCheckSort;
+    const status = document.getElementById("feeFilterStatus");
+    if (status) status.value = feeCheckStatus;
 }
 
 function setFeeCheckOption(kind, value) {
     if (kind === "cls") feeCheckClass = value || "ALL";
     else if (kind === "service") feeCheckService = value || "ALL";
     else if (kind === "sort") feeCheckSort = value || "default";
+    else if (kind === "status") feeCheckStatus = value || "pending";
     renderFrontPageReminders();
 }
 
@@ -5278,37 +5412,34 @@ function renderFrontPageReminders() {
     if (vanBox) vanBox.innerHTML = "";
     if (dcBox) dcBox.innerHTML = "";
     if (optBox) optBox.innerHTML = "";
-    let vCount = 0, dCount = 0, oCount = 0;
-    let vTotal = 0, dTotal = 0, oTotal = 0;
     const period = activeSystemMonthContext;
     const badge = document.getElementById("reminderPeriodBadge");
     if (badge) badge.innerText = period.replace("-", " ");
 
-    const emptyMsg = '<p class="text-slate-400 text-[12.5px] py-4 text-center">No outstanding dues.</p>';
+    const emptyMsg = feeCheckStatus === "settled"
+        ? '<p class="text-slate-400 text-[12.5px] py-4 text-center">No settled services this month.</p>'
+        : '<p class="text-slate-400 text-[12.5px] py-4 text-center">No outstanding dues.</p>';
     currentMonthDues = [];
     const dueEntries = [];
 
     globalAppState.students.filter(isActiveStudent).forEach(s => {
         const sid = s.StudentID || s.studentid;
-        const monthRow = getOrCreateMonthPaymentMeta(sid, period) || {};
-        const flags = (monthRow.NullifiedServices || monthRow.nullifiedservices || "").toString().split(",").map(x => x.trim());
         const name = s.StudentName || s.studentname;
-
-        const addDue = (serviceKey, due, rate) => {
-            if (due <= 0) return;
-            currentMonthDues.push({ sid, serviceKey, due });
-            dueEntries.push({
-                s, sid, name, serviceKey, due,
-                months: rate > 0 ? Math.ceil(due / rate) : 1,
-                frozen: flags.includes(serviceKey),
-                order: dueEntries.length
-            });
-        };
 
         MONTHLY_SERVICE_KEYS.forEach(key => {
             const b = getServiceBilling(s, key, period);
             if (!b.active) return;
-            addDue(key, flags.includes(key) ? b.due - b.rate : b.due, b.rate);
+            const frozen = !!b.frozenThisMonth;
+            const due = Math.max(0, Number(b.due) || 0);
+            const settled = !frozen && due <= 0;
+            // Badges / WhatsApp / bulk settle: only real money pending
+            if (!frozen && due > 0) currentMonthDues.push({ sid, serviceKey: key, due });
+            dueEntries.push({
+                s, sid, name, serviceKey: key, due,
+                months: (!frozen && b.rate > 0 && due > 0) ? Math.ceil(due / b.rate) : 0,
+                frozen, settled, rate: b.rate,
+                order: dueEntries.length
+            });
         });
     });
 
@@ -5316,6 +5447,8 @@ function renderFrontPageReminders() {
     [...feeBulkSelected].forEach(k => { if (!validKeys.has(k)) feeBulkSelected.delete(k); });
 
     let shown = dueEntries;
+    if (feeCheckStatus === "pending") shown = shown.filter(e => e.frozen || e.due > 0);
+    else if (feeCheckStatus === "settled") shown = shown.filter(e => e.settled);
     if (feeCheckStudentSid) shown = shown.filter(e => e.sid === feeCheckStudentSid);
     if (feeCheckClass !== "ALL") {
         shown = shown.filter(e => feeCheckClass === DAYCARE_CLASS
@@ -5329,15 +5462,25 @@ function renderFrontPageReminders() {
     const groups = { Van: vanBox, DayCare: dcBox, OptMonthly: optBox };
     const stats = { Van: [0, 0], DayCare: [0, 0], OptMonthly: [0, 0] };
     shown.forEach(e => {
-        stats[e.serviceKey][0]++;
-        stats[e.serviceKey][1] += e.due;
+        if (e.due > 0 && !e.frozen) {
+            stats[e.serviceKey][0]++;
+            stats[e.serviceKey][1] += e.due;
+        } else if (feeCheckStatus !== "pending") {
+            // Still count rows in settled/all views for section visibility
+            stats[e.serviceKey][0]++;
+        }
         groups[e.serviceKey]?.insertAdjacentHTML("beforeend", feeDueCardHtml(e));
     });
+    // Count rows per section for empty-state (including frozen/settled with ₹0)
+    const rowCounts = { Van: 0, DayCare: 0, OptMonthly: 0 };
+    shown.forEach(e => { rowCounts[e.serviceKey]++; });
     Object.keys(groups).forEach(k => {
-        if (groups[k] && !stats[k][0]) groups[k].innerHTML = emptyMsg;
+        if (groups[k] && !rowCounts[k]) groups[k].innerHTML = emptyMsg;
         document.getElementById("feeSection" + k)?.classList.toggle("hidden", feeCheckService !== "ALL" && feeCheckService !== k);
     });
-    [vCount, vTotal] = stats.Van; [dCount, dTotal] = stats.DayCare; [oCount, oTotal] = stats.OptMonthly;
+    const [vCount, vTotal] = stats.Van;
+    const [dCount, dTotal] = stats.DayCare;
+    const [oCount, oTotal] = stats.OptMonthly;
     const inr = n => "₹" + n.toLocaleString("en-IN");
     const setT = (id, t) => { const el = document.getElementById(id); if (el) el.innerText = t; };
     setT("countVanDues", vCount); setT("countDayCareDues", dCount); setT("countOptDues", oCount);
@@ -5345,11 +5488,15 @@ function renderFrontPageReminders() {
     setT("hdrVanPending", inr(vTotal)); setT("hdrDayCarePending", inr(dTotal)); setT("hdrOptPending", inr(oTotal));
 
     const visible = shown.filter(e => feeCheckService === "ALL" || e.serviceKey === feeCheckService);
-    feeVisibleDueKeys = visible.map(e => e.sid + "|" + e.serviceKey);
+    feeVisibleDueKeys = visible.filter(e => e.due > 0 && !e.frozen && !e.settled).map(e => e.sid + "|" + e.serviceKey);
     const overdue = visible.filter(e => e.months >= 2);
+    const pendingVisible = visible.filter(e => e.due > 0 && !e.frozen);
+    const frozenVisible = visible.filter(e => e.frozen);
     setT("feeOverdueSummary", overdue.length
         ? `${overdue.length} overdue (2+ months) · ${inr(overdue.reduce((a, e) => a + e.due, 0))}`
-        : (visible.length ? `${visible.length} due${visible.length === 1 ? "" : "s"} · none overdue` : ""));
+        : (pendingVisible.length
+            ? `${pendingVisible.length} pending${frozenVisible.length ? ` · ${frozenVisible.length} frozen` : ""} · none overdue`
+            : (frozenVisible.length ? `${frozenVisible.length} frozen · no pending` : (visible.length ? `${visible.length} shown` : ""))));
     const overdueEl = document.getElementById("feeOverdueSummary");
     if (overdueEl) overdueEl.className = `text-[12px] flex-1 truncate ${overdue.length ? "text-rose-600 font-semibold" : "text-slate-500 font-medium"}`;
     const chip = document.getElementById("feeStudentChip");
@@ -5886,26 +6033,27 @@ async function commitShortClose() {
 }
 
 function buildStudentMonthlyStatusHtml(s) {
-    const sid = s.StudentID || s.studentid;
     const period = activeSystemMonthContext;
-    const monthRow = getOrCreateMonthPaymentMeta(sid, period) || {};
-    const flags = (monthRow.NullifiedServices || monthRow.nullifiedservices || "").toString().split(",").map(x => x.trim());
     const rows = [];
 
-    const pushStatus = (label, due, rate) => {
-        if (rate <= 0 && due <= 0) return;
-        const settled = due <= 0;
+    const pushStatus = (label, due, rate, frozen) => {
+        if (!frozen && rate <= 0 && due <= 0) return;
+        const pill = frozen
+            ? `<span class="pill pill-amber">Frozen</span>`
+            : (due <= 0
+                ? `<span class="pill pill-green">Settled</span>`
+                : `<span class="pill pill-red">₹${Number(due).toLocaleString("en-IN")} pending</span>`);
         rows.push(`<div class="flex justify-between items-center border border-slate-100 rounded-xl px-3 py-2.5">
             <div><span class="text-[13px] font-semibold text-slate-900">${label}</span>
-            <p class="text-[11.5px] text-slate-500">${period.replace("-", " ")} · ₹${Number(rate).toLocaleString("en-IN")}/mo</p></div>
-            <span class="pill ${settled ? "pill-green" : "pill-red"}">${settled ? "Settled" : "₹" + Number(due).toLocaleString("en-IN") + " pending"}</span>
+            <p class="text-[11.5px] text-slate-500">${period.replace("-", " ")} · ₹${Number(rate).toLocaleString("en-IN")}/mo${frozen ? " · not opted" : ""}</p></div>
+            ${pill}
         </div>`);
     };
 
     MONTHLY_SERVICE_KEYS.forEach(key => {
         const b = getServiceBilling(s, key, period);
         if (!b.active) return;
-        pushStatus(SERVICE_LABELS[key], Math.max(0, flags.includes(key) ? b.due - b.rate : b.due), b.rate);
+        pushStatus(SERVICE_LABELS[key], Math.max(0, b.due), b.rate, !!b.frozenThisMonth);
     });
 
     if (!rows.length) return '<p class="text-[12.5px] text-slate-400">No monthly services for this student.</p>';
@@ -5957,30 +6105,59 @@ async function commitParticularsTransaction(e) {
 async function toggleReminderNullify(sid, serviceKey, isChecked) {
     if (isLmBusy) return;
     return withBusy(null, async () => {
-        const period = activeSystemMonthContext;
-        const existing = getOrCreateMonthPaymentMeta(sid, period);
-        let flags = (existing?.NullifiedServices || existing?.nullifiedservices || "").toString().split(",").map(x => x.trim()).filter(Boolean);
+        const period = normalizeMonthYear(activeSystemMonthContext) || activeSystemMonthContext;
+        const payId = monthMetaPaymentId(sid, period);
+        const existingMeta = globalAppState.payments.find(x => String(x.PaymentID || x.paymentid) === payId) || null;
+        const legacy = getOrCreateMonthPaymentMeta(sid, period);
+        let flags = (existingMeta?.NullifiedServices || existingMeta?.nullifiedservices
+            || legacy?.NullifiedServices || legacy?.nullifiedservices || "")
+            .toString().split(",").map(x => x.trim()).filter(Boolean);
         if (isChecked) { if (!flags.includes(serviceKey)) flags.push(serviceKey); }
         else flags = flags.filter(f => f !== serviceKey);
-        const payId = (existing && (existing.PaymentID || existing.paymentid)) || ("PAY-" + sid + "-" + period);
-        const row = [payId, sid, period, Number(existing?.AmountPaid || existing?.amountpaid) || 0,
-            existing?.PaymentDate || existing?.paymentdate || new Date().toISOString().substring(0, 10),
-            existing?.PaymentMode || existing?.paymentmode || "Cash",
-            existing?.Remarks || existing?.remarks || "Month Meta",
-            existing?.Status || existing?.status || "Active", flags.join(",")];
+        // Always write freeze flags to the dedicated META row — never onto a real payment
         const local = {
             PaymentID: payId, StudentID: sid, MonthYear: period,
-            AmountPaid: Number(existing?.AmountPaid || existing?.amountpaid) || 0,
-            PaymentDate: row[4], PaymentMode: row[5], Remarks: row[6],
-            Status: row[7], NullifiedServices: flags.join(",")
+            AmountPaid: 0,
+            PaymentDate: todayIsoLocal(),
+            PaymentMode: "Meta",
+            Remarks: MONTH_META_REMARK,
+            Status: "Active",
+            NullifiedServices: flags.join(",")
         };
-        const idx = globalAppState.payments.findIndex(x => (x.PaymentID || x.paymentid) === payId);
+        const row = buildPaymentSheetRow(local);
+        const idx = globalAppState.payments.findIndex(x => String(x.PaymentID || x.paymentid) === payId);
         if (idx >= 0) globalAppState.payments[idx] = { ...globalAppState.payments[idx], ...local };
         else globalAppState.payments.push(local);
+        // Clear flags from a legacy payment row so they don't fight the META row after sync
+        if (legacy) {
+            const legacyId = String(legacy.PaymentID || legacy.paymentid || "");
+            if (legacyId && legacyId !== payId) {
+                const li = globalAppState.payments.findIndex(x => String(x.PaymentID || x.paymentid) === legacyId);
+                if (li >= 0) {
+                    globalAppState.payments[li] = { ...globalAppState.payments[li], NullifiedServices: "" };
+                    postSheetRow({
+                        password: CURRENT_GATE_PASSPHRASE, action: "updateRow",
+                        targetSheet: "Fee_Payments", rowId: legacyId,
+                        rowData: buildPaymentSheetRow(globalAppState.payments[li])
+                    });
+                    rememberLocalPaymentWrite(globalAppState.payments[li]);
+                }
+            }
+        }
+        rememberLocalPaymentWrite(local);
         saveLocalCache();
-        postSheetRow({ password: CURRENT_GATE_PASSPHRASE, action: existing ? "updateRow" : "addRow", targetSheet: "Fee_Payments", rowId: payId, rowData: row });
+        postSheetRow({
+            password: CURRENT_GATE_PASSPHRASE,
+            action: existingMeta ? "updateRow" : "addRow",
+            targetSheet: "Fee_Payments",
+            rowId: payId,
+            rowData: row
+        });
         applyAppStateToViews();
         queueBackgroundSync();
+        notify(isChecked
+            ? `${SERVICE_LABELS[serviceKey] || serviceKey} frozen for ${period.replace("-", " ")} — not billed`
+            : `${SERVICE_LABELS[serviceKey] || serviceKey} unfrozen for ${period.replace("-", " ")}`);
     });
 }
 
@@ -6001,13 +6178,14 @@ function todayIsoLocal() {
 
 function recordFeePayment(sid, monthYear, amount, payDate, mode, remark) {
     const payId = "PAY-" + sid + "-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
-    const row = [payId, sid, monthYear, amount, payDate, mode, remark, "Active", ""];
-    globalAppState.payments.push({
+    const local = {
         PaymentID: payId, StudentID: sid, MonthYear: monthYear,
         AmountPaid: amount, PaymentDate: payDate, PaymentMode: mode,
         Remarks: remark, Status: "Active", NullifiedServices: ""
-    });
-    postSheetRow({ password: CURRENT_GATE_PASSPHRASE, action: "addRow", targetSheet: "Fee_Payments", rowData: row });
+    };
+    globalAppState.payments.push(local);
+    rememberLocalPaymentWrite(local);
+    postSheetRow({ password: CURRENT_GATE_PASSPHRASE, action: "addRow", targetSheet: "Fee_Payments", rowData: buildPaymentSheetRow(local) });
     return payId;
 }
 
@@ -6681,17 +6859,19 @@ function renderFinanceLedger() {
         ? Math.round(regularFees.reduce((a, b) => a + b, 0) / regularFees.length)
         : 0;
 
-    let vanExpected = 0, dayCareExpected = 0, monthlyCapacity = 0;
+    let vanSum = 0, vanCount = 0, dayCareSum = 0, dayCareCount = 0, monthlyCapacity = 0;
     activeStudents.forEach(s => {
         const van = Number(s.VanFee || s.vanfee) || 0;
-        vanExpected += van;
+        if (van > 0) { vanSum += van; vanCount++; }
         const isDC = isPureDayCareStudent(s) || (s.Class || s.class) === "DayCare";
         const dc = isDC ? (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) : (Number(s.DayCareFee || s.daycarefee) || 0);
-        dayCareExpected += dc;
+        if (dc > 0) { dayCareSum += dc; dayCareCount++; }
         const opt = (!isDC && (s.BillingModel === "Monthly" || s.billingmodel === "Monthly"))
             ? (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) : 0;
         monthlyCapacity += van + dc + opt;
     });
+    const vanExpected = vanCount ? Math.round(vanSum / vanCount) : 0;
+    const dayCareExpected = dayCareCount ? Math.round(dayCareSum / dayCareCount) : 0;
 
     const sumPaymentsForAy = (ay) => {
         let collected = 0, van = 0, dc = 0, other = 0, waived = 0;
