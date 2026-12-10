@@ -1351,6 +1351,7 @@
                         </div>
                     </div>
                 </div>
+                <p id="termPayServiceNotice" class="hidden text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></p>
                 <h4 class="font-black text-[10px] uppercase tracking-wider text-slate-400">Package / regular payments</h4>
                 <div id="termPayPackageList" class="space-y-2"></div>
             </div>
@@ -4681,8 +4682,14 @@ async function commitClassTransfer() {
     if (!ids.length) { notify("Select at least one student."); return; }
     if (!to) { notify("Choose destination class."); return; }
     const graduate = to === "GRADUATE";
+    const gradNotes = graduate ? ids.map(sid => {
+        const st = findStudentBySid(sid);
+        const note = st ? studentServiceNoticeText(st) : "";
+        return note ? `${st.StudentName || sid}: ${note}` : "";
+    }).filter(Boolean) : [];
     if (!await appConfirm(graduate
         ? `Mark ${ids.length} student(s) as Graduated / left school?`
+            + (gradNotes.length ? `\n\nVan and other dues / collections:\n${gradNotes.join("\n")}` : "")
         : `Transfer ${ids.length} student(s) to ${classLabel(to)}?`)) return;
     return withBusy(null, () => withUndo(ids, async () => {
         const moved = [];
@@ -4726,6 +4733,31 @@ function buildDiscontinueActionHtml() {
         </div>`;
 }
 
+function studentServiceNotice(s) {
+    const sid = s.StudentID || s.studentid;
+    const lines = [];
+    MONTHLY_SERVICE_KEYS.forEach(key => {
+        const b = getServiceBilling(s, key);
+        const collected = getStudentPayments(sid).reduce((sum, p) => {
+            if (String(p.Status || p.status) === "Voided" || isAdjustmentPayment(p)) return sum;
+            if (!isServicePayment(p.Remarks || p.remarks, key)) return sum;
+            return sum + (Number(p.AmountPaid || p.amountpaid) || 0);
+        }, 0);
+        const due = Math.max(0, Number(b.due) || 0);
+        if (due <= 0 && collected <= 0 && !(b.active && currentServiceRate(s, key) > 0)) return;
+        const bits = [];
+        if (due > 0) bits.push(`₹${due.toLocaleString("en-IN")} still due`);
+        if (collected > 0) bits.push(`₹${collected.toLocaleString("en-IN")} collected`);
+        if (!bits.length) bits.push("opted, nothing due");
+        lines.push(`${SERVICE_LABELS[key]}: ${bits.join(", ")}`);
+    });
+    return lines;
+}
+function studentServiceNoticeText(s) {
+    const lines = studentServiceNotice(s);
+    return lines.length ? lines.join(" · ") : "";
+}
+
 /** Outstanding package balance plus monthly-service dues for the billing month. */
 function studentOutstandingParts(s) {
     const parts = [];
@@ -4744,9 +4776,11 @@ function loadDiscontinueStudent() {
     if (!s) return;
     const parts = studentOutstandingParts(s);
     const total = parts.reduce((a, p) => a + p.amt, 0);
-    document.getElementById("actDiscDues").innerHTML = total > 0
+    const svcNote = studentServiceNoticeText(s);
+    document.getElementById("actDiscDues").innerHTML = (total > 0
         ? `<p class="act-note warn"><strong>₹${total.toLocaleString("en-IN")} outstanding</strong> — ${parts.map(p => `${p.label} ₹${p.amt.toLocaleString("en-IN")}`).join(" · ")}. Collect or waive it first; archived students drop off the fee check.</p>`
-        : '<p class="act-note ok">No outstanding dues.</p>';
+        : '<p class="act-note ok">No outstanding dues.</p>')
+        + (svcNote ? `<p class="act-note warn">${escapeHtml(svcNote)}</p>` : "");
 }
 
 async function commitDiscontinue() {
@@ -4758,7 +4792,8 @@ async function commitDiscontinue() {
     const target = findStudentBySid(sid);
     const owed = target ? studentOutstandingParts(target).reduce((a, p) => a + p.amt, 0) : 0;
     if (!await appConfirm(`Archive ${target?.StudentName || "this student"}? They will leave active lists but remain under Former students.`
-        + (owed > 0 ? `\n\n₹${owed.toLocaleString("en-IN")} is still outstanding and will no longer appear in the fee check.` : ""), { danger: owed > 0 })) return;
+        + (owed > 0 ? `\n\n₹${owed.toLocaleString("en-IN")} is still outstanding and will no longer appear in the fee check.` : "")
+        + (target && studentServiceNoticeText(target) ? `\n\n${studentServiceNoticeText(target)}` : ""), { danger: owed > 0 })) return;
     return withBusy(null, () => withUndo([sid], async () => {
         const s = globalAppState.students.find(x => (x.StudentID || x.studentid) === sid);
         if (!s) return;
@@ -6063,6 +6098,12 @@ function openTermPaymentsModal(sid) {
     }
     const scWrap = document.getElementById("termPayShortCloseWrap");
     if (scWrap) scWrap.classList.toggle("hidden", !(total > 0 && balance > 0));
+    const svcNotice = document.getElementById("termPayServiceNotice");
+    if (svcNotice) {
+        const note = (isShortClosed(sid) || getStudentStatus(s) !== "Active") ? studentServiceNoticeText(s) : "";
+        svcNotice.classList.toggle("hidden", !note);
+        svcNotice.textContent = note ? `This student is closed. Van and other services: ${note}` : "";
+    }
     toggleShortCloseForm(false);
     const scBtn = document.getElementById("btnShortCloseConfirm");
     if (scBtn) scBtn.innerText = `Write off ₹${balance.toLocaleString("en-IN")}`;
@@ -6146,7 +6187,9 @@ async function commitShortClose() {
     const { balance } = getPackageBalance(s);
     if (balance <= 0) { notify("Package is already settled."); return; }
     const reason = (document.getElementById("shortCloseReason")?.value || "").replace(/—/g, "-").trim();
-    if (!await appConfirm(`Write off ₹${balance.toLocaleString("en-IN")} for ${s.StudentName || "this student"} and mark the package settled?\n\nThis is not counted as money collected.`)) return;
+    const closeNote = studentServiceNoticeText(s);
+    if (!await appConfirm(`Write off ₹${balance.toLocaleString("en-IN")} for ${s.StudentName || "this student"} and mark the package settled?\n\nThis is not counted as money collected.`
+        + (closeNote ? `\n\nVan and other services are not closed by this. ${closeNote}` : ""))) return;
     return withBusy("btnShortCloseConfirm", () => withUndo([sid], async () => {
         recordFeePayment(sid, activeSystemMonthContext, balance, todayIsoLocal(), ADJUSTMENT_MODE, SHORT_CLOSE_PREFIX + (reason ? " — " + reason : ""));
         saveLocalCache();
@@ -6467,6 +6510,16 @@ function renderStudentProfile() {
     set("profilePkgTotal", `₹${total.toLocaleString("en-IN")}`);
     set("profilePkgPaid", `₹${paid.toLocaleString("en-IN")}`);
     set("profilePkgBal", `₹${Math.max(0, balance).toLocaleString("en-IN")}`);
+    let closeNotice = document.getElementById("profileCloseNotice");
+    if (!closeNotice) {
+        closeNotice = document.createElement("p");
+        closeNotice.id = "profileCloseNotice";
+        closeNotice.className = "hidden text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2";
+        document.getElementById("profilePkgStatus")?.parentElement?.parentElement?.appendChild(closeNotice);
+    }
+    const closeNote = (isShortClosed(sid) || status !== "Active") ? studentServiceNoticeText(s) : "";
+    closeNotice.classList.toggle("hidden", !closeNote);
+    closeNotice.textContent = closeNote ? `This student is closed. Van and other services: ${closeNote}` : "";
     const pkgStatus = document.getElementById("profilePkgStatus");
     if (total <= 0) { pkgStatus.textContent = "No package"; pkgStatus.className = "pill"; }
     else if (balance <= 0) { pkgStatus.textContent = isShortClosed(sid) ? "Short-closed" : "Settled"; pkgStatus.className = "pill pill-green"; }
@@ -7748,7 +7801,7 @@ document.addEventListener("visibilitychange", () => {
     refreshApplicationState(false);
 });
 
-const APP_VERSION = "2026.12.10.3";
+const APP_VERSION = "2026.12.10.4";
 function showUpdateBanner(remoteVersion) {
     const bar = document.getElementById("appUpdateBanner");
     const text = document.getElementById("appUpdateBannerText");
