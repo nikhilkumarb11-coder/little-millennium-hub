@@ -1,5 +1,5 @@
 /* Offline support for the campus ERP. Bump CACHE_VERSION when changing this file. */
-const CACHE_VERSION = "lm-erp-v8";
+const CACHE_VERSION = "lm-erp-v9";
 const CORE_FILES = [
     "./",
     "./index.html",
