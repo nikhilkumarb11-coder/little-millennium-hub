@@ -586,7 +586,12 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div><label class="block mb-1 text-slate-500">Student Name *</label><input type="text" id="intakeStudentName" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
                         <div><label class="block mb-1 text-slate-500">Date of Birth *</label><input type="date" id="intakeDOB" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
-                        <div><label class="block mb-1 text-slate-500">Date of Joining *</label><input type="date" id="intakeDOJ" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
+                        <div><label class="block mb-1 text-slate-500">Date of Joining *</label><input type="date" id="intakeDOJ" required onchange="fillIntakeAcademicYear()" class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></div>
+                        <div>
+                            <label class="block mb-1 text-slate-500">Academic year *</label>
+                            <select id="intakeAcademicYear" required onchange="this.dataset.touched='1'" class="w-full px-3 py-2.5 rounded-xl border bg-slate-50"></select>
+                            <p class="text-[10px] text-slate-400 mt-1">Fees are billed to this academic year. An April admission can be counted in the upcoming year.</p>
+                        </div>
                         <div>
                             <label class="block mb-1 text-slate-500">Class *</label>
                             <select id="intakeClassSelect" onchange="onIntakeClassChange()" required class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 disabled:opacity-70"></select>
@@ -1249,6 +1254,7 @@
                     <div><label class="block mb-1 text-slate-400">Name</label><input type="text" id="editStudentName" required class="w-full p-2 border rounded-xl bg-slate-50"></div>
                     <div><label class="block mb-1 text-slate-400">DOB</label><input type="date" id="editDOB" required class="w-full p-2 border rounded-xl bg-slate-50"></div>
                     <div><label class="block mb-1 text-slate-400">DOJ</label><input type="date" id="editDOJ" required class="w-full p-2 border rounded-xl bg-slate-50"></div>
+                    <div><label class="block mb-1 text-slate-400">Academic year</label><select id="editAcademicYear" class="w-full p-2 border rounded-xl bg-slate-50"></select></div>
                     <div>
                         <label class="block mb-1 text-slate-400">Class</label>
                         <select id="editClass" onchange="updateEditClassFeeDefault()" required class="w-full p-2 border rounded-xl bg-slate-50 disabled:opacity-70"></select>
@@ -1826,6 +1832,43 @@ function isServicePayment(remarks, key) {
 function isTuitionPayment(remarks) {
     return isTermPayment(remarks);
 }
+function savedAcademicYearStart(s) {
+    const raw = s && (s.AcademicYear ?? s.academicyear);
+    if (raw == null || raw === "") return null;
+    const n = Number(String(raw).replace(/[^0-9]/g, "").slice(0, 4));
+    return n >= 2000 ? n : null;
+}
+function academicYearStartFromIso(iso) {
+    if (!iso) return currentAcademicYearStart();
+    const [y, m] = String(iso).split("-").map(Number);
+    if (!y || !m) return currentAcademicYearStart();
+    return m >= 6 ? y : y - 1;
+}
+function studentBillingAcademicYear(s) {
+    const saved = savedAcademicYearStart(s);
+    if (saved != null) return saved;
+    return academicYearStartFromIso(formatToInputDate(s && (s.DOJ || s.doj)));
+}
+function academicYearOptionsHtml(selected) {
+    const cur = currentAcademicYearStart();
+    const years = new Set([cur - 1, cur, cur + 1]);
+    const chosen = Number(selected);
+    if (Number.isFinite(chosen) && chosen >= 2000) years.add(chosen);
+    return [...years].sort((a, b) => b - a).map(y => {
+        const r = getAcademicYearRange(y);
+        return `<option value="${y}">${r.label} (${r.rangeText})</option>`;
+    }).join("");
+}
+function fillIntakeAcademicYear(forceDefault) {
+    const sel = document.getElementById("intakeAcademicYear");
+    if (!sel) return;
+    const suggested = academicYearStartFromIso(document.getElementById("intakeDOJ")?.value);
+    const keep = !forceDefault && sel.dataset.touched === "1" && sel.value;
+    const selected = keep ? Number(sel.value) : suggested;
+    sel.innerHTML = academicYearOptionsHtml(selected);
+    sel.value = String(selected);
+    if (forceDefault) sel.dataset.touched = "";
+}
 function getElapsedMonthsToBill(student, periodLabel = activeSystemMonthContext) {
     let elapsed = 1;
     const rawDoj = student.DOJ || student.doj || "";
@@ -1840,7 +1883,11 @@ function getElapsedMonthsToBill(student, periodLabel = activeSystemMonthContext)
     const currentPeriodDate = new Date(period.year, period.month, 1);
     const diff = (currentPeriodDate.getFullYear() - joinDate.getFullYear()) * 12 + (currentPeriodDate.getMonth() - joinDate.getMonth());
     if (diff < 0) return 0;
-    return elapsed + diff;
+    const saved = savedAcademicYearStart(student);
+    if (saved == null) return elapsed + diff;
+    const startIdx = Math.max(jYear * 12 + jMonth, saved * 12 + 5);
+    const periodIdx = period.year * 12 + period.month;
+    return Math.max(0, periodIdx - startIdx + 1);
 }
 function getOneTimeTuitionBilled(s) {
     // Package / term total (excludes Van, DayCare, OptMonthly recurring)
@@ -2606,6 +2653,7 @@ function showView(viewId, opts = {}) {
     if (viewId === "intake") {
         const doj = document.getElementById("intakeDOJ");
         if (doj && !doj.value) doj.value = new Date().toISOString().substring(0, 10);
+        fillIntakeAcademicYear();
         refreshIntakeAmountPanel();
     }
 }
@@ -2944,8 +2992,13 @@ function rememberLocalPaymentWrite(p) {
 /** Prefer a recent local student edit over stale Sheet data, and re-push if needed. */
 function reconcileStudentsFromServer(serverStudents) {
     const now = Date.now();
+    const localById = new Map((globalAppState.students || []).map(s => [String(s.StudentID || s.studentid || "").trim(), s]));
     return (serverStudents || []).map(s => {
         const sid = String(s.StudentID || s.studentid || "").trim();
+        const local = localById.get(sid);
+        if ((s.AcademicYear == null || s.AcademicYear === "") && local && savedAcademicYearStart(local) != null) {
+            s.AcademicYear = savedAcademicYearStart(local);
+        }
         const entry = recentLocalStudentWrites.get(sid);
         if (!entry) return s;
         if (now - entry.at > RECENT_STUDENT_WRITE_MS) {
@@ -3324,10 +3377,11 @@ async function handleStudentSubmission(event) {
             return;
         }
 
+        const academicYear = Number(document.getElementById("intakeAcademicYear")?.value) || academicYearStartFromIso(doj);
         const studentRow = [
             sid, name, dob, gender, cls, guardian, contact, alt, address, "N/A",
             bModel, fees.customFee, fees.admissionFee, fees.kitFee, fees.uniformFee,
-            fees.vanFee, fees.dayCareFee, fees.optMonthly, blood, doj, "Active", "", ""
+            fees.vanFee, fees.dayCareFee, fees.optMonthly, blood, doj, "Active", "", "", academicYear
         ];
 
         const initPayId = "PAY-" + sid + "-" + activeSystemMonthContext;
@@ -3362,7 +3416,7 @@ async function handleStudentSubmission(event) {
             PhotoBase64: "N/A", BillingModel: bModel, CustomFee: fees.customFee,
             AdmissionFee: fees.admissionFee, StudentKitFee: fees.kitFee, SpareUniformFee: fees.uniformFee,
             VanFee: fees.vanFee, DayCareFee: fees.dayCareFee, OptMonthlyFee: fees.optMonthly,
-            BloodGroup: blood, DOJ: doj, Status: "Active", ExitDate: "", ExitReason: ""
+            BloodGroup: blood, DOJ: doj, Status: "Active", ExitDate: "", ExitReason: "", AcademicYear: academicYear
         });
         globalAppState.payments.push({
             PaymentID: initPayId, StudentID: sid, MonthYear: activeSystemMonthContext,
@@ -3383,6 +3437,9 @@ async function handleStudentSubmission(event) {
         const reg = document.querySelector('input[name="BillingModel"][value="Regular"]');
         if (reg) reg.checked = true;
         handleFormBillingTypeChange("Regular");
+        const dojAfter = document.getElementById("intakeDOJ");
+        if (dojAfter && !dojAfter.value) dojAfter.value = new Date().toISOString().substring(0, 10);
+        fillIntakeAcademicYear(true);
         showView("home");
 
         Promise.all(posts).then(() => queueBackgroundSync(500)).catch(() => queueBackgroundSync(500));
@@ -3534,7 +3591,8 @@ function buildStudentSheetRow(s) {
         formatToInputDate(s.DOJ || s.doj) || (s.DOJ || s.doj || ""),
         getStudentStatus(s) || "Active",
         s.ExitDate || s.exitdate || "",
-        s.ExitReason || s.exitreason || ""
+        s.ExitReason || s.exitreason || "",
+        savedAcademicYearStart(s) || ""
     ];
 }
 
@@ -6617,6 +6675,7 @@ function renderStudentProfile() {
     const rows = [
         ["Date of birth", dob ? `${formatDisplayDate(dob)} (${calculateExactAge(dob)} yrs)` : "—"],
         ["Joined", formatDisplayDate(s.DOJ || s.doj)],
+        ["Academic year", getAcademicYearRange(studentBillingAcademicYear(s)).label],
         ["Gender", s.Gender || s.gender || "—"],
         ["Blood group", s.BloodGroup || s.bloodgroup || "—"],
         ["Billing", isMonthly ? "Custom Monthly" : "Regular package"],
@@ -6818,6 +6877,7 @@ function populateStudentDetailForm(s) {
         editStudentName: s.StudentName || "",
         editDOB: formatToInputDate(s.DOB || s.dob),
         editDOJ: formatToInputDate(s.DOJ || s.doj),
+        editAcademicYear: String(studentBillingAcademicYear(s)),
         editGender: normalizeGenderValue(s.Gender || s.gender || "Boy"),
         editClass: studentClassCode(s) || firstClassCode(),
         editGuardianName: s.GuardianName || s.guardianname || "",
@@ -6826,6 +6886,12 @@ function populateStudentDetailForm(s) {
         editAddress: s.Address || s.address || "N/A",
         editBloodGroup: s.BloodGroup || s.bloodgroup || ""
     };
+    const aySel = document.getElementById("editAcademicYear");
+    if (aySel) {
+        const ayValue = String(studentBillingAcademicYear(s));
+        aySel.innerHTML = academicYearOptionsHtml(ayValue);
+        aySel.value = ayValue;
+    }
     Object.keys(maps).forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -6981,6 +7047,8 @@ async function handleStudentDetailUpdate(e) {
         s.OptMonthlyFee = Number(document.getElementById("editOptMonthlyFee").value) || 0;
         s.BloodGroup = document.getElementById("editBloodGroup").value;
         s.DOJ = document.getElementById("editDOJ").value;
+        s.AcademicYear = Number(document.getElementById("editAcademicYear")?.value) || academicYearStartFromIso(s.DOJ);
+        s.academicyear = s.AcademicYear;
         if (model === "DayCare") {
             s.Class = "DayCare";
             s.class = "DayCare";
@@ -7122,23 +7190,26 @@ function billedForAcademicYear(ayStartYear) {
     const endIdx = (ay + 1) * 12 + 4;
     const now = new Date();
     const nowIdx = now.getFullYear() * 12 + now.getMonth();
-    // A year that has not started has nothing billed yet.
-    if (nowIdx < startIdx) return 0;
     const billThrough = Math.min(endIdx, nowIdx);
     const todayIso = todayIsoLocal();
     let total = 0;
     globalAppState.students.forEach(s => {
         if (!s || isDeletedStudent(s)) return;
         const dojIso = formatToInputDate(s.DOJ || s.doj);
-        if (dojIso && dojIso >= startIso && dojIso <= endIso && dojIso <= todayIso) total += getOneTimeTuitionBilled(s);
+        const savedAy = savedAcademicYearStart(s);
+        const packageHere = savedAy == null
+            ? (dojIso && dojIso >= startIso && dojIso <= endIso && dojIso <= todayIso)
+            : (savedAy === ay && dojIso && dojIso <= todayIso);
+        if (packageHere) total += getOneTimeTuitionBilled(s);
         const joinIdx = monthIndexFromIso(dojIso);
+        const billFrom = savedAy == null || joinIdx == null ? joinIdx : Math.max(joinIdx, savedAy * 12 + 5);
         const exitIso = formatToInputDate(s.ExitDate || s.exitdate);
         const exitIdx = monthIndexFromIso(exitIso);
         const sid = s.StudentID || s.studentid;
         MONTHLY_SERVICE_KEYS.forEach(key => {
             const current = currentServiceRate(s, key);
             const changes = getServiceRateChanges(sid, key);
-            const from = joinIdx == null ? startIdx : Math.max(startIdx, joinIdx);
+            const from = billFrom == null ? startIdx : Math.max(startIdx, billFrom);
             const to = Math.min(billThrough, exitIdx == null ? endIdx : exitIdx);
             for (let i = from; i <= to; i++) {
                 if (isServiceFrozenForMonth(sid, key, monthLabelOfIndex(i))) continue;
@@ -7166,10 +7237,14 @@ function renderFinanceLedger() {
 
     const activeStudents = globalAppState.students.filter(isActiveStudent);
     let billed = 0;
-    activeStudents.forEach(s => { billed += getStudentReceivables(s); });
+    activeStudents.forEach(s => {
+        if (studentBillingAcademicYear(s) > ayCurrent) return;
+        billed += getStudentReceivables(s);
+    });
 
     const regularFees = activeStudents
         .filter(s => {
+            if (studentBillingAcademicYear(s) > ayCurrent) return false;
             const m = s.BillingModel || s.billingmodel || "Regular";
             return m === "Regular";
         })
@@ -7308,6 +7383,7 @@ function renderFinanceLedger() {
     const remaining = monthsRemainingInAcademicYear(ayCurrent);
     let projectedBillable = 0;
     activeStudents.forEach(s => {
+        if (studentBillingAcademicYear(s) > ayCurrent) return;
         projectedBillable += getOneTimeTuitionBilled(s);
         const van = Number(s.VanFee || s.vanfee) || 0;
         const isDC = isPureDayCareStudent(s) || (s.Class || s.class) === "DayCare";
@@ -7967,6 +8043,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ensureOverallAyOptions();
     const doj = document.getElementById("intakeDOJ");
     if (doj) doj.value = now.toISOString().substring(0, 10);
+    fillIntakeAcademicYear(true);
     handleFormBillingTypeChange("Regular");
     resetEnquiryForm();
     tryRestoreSession();
@@ -7983,7 +8060,7 @@ document.addEventListener("visibilitychange", () => {
     refreshApplicationState(false);
 });
 
-const APP_VERSION = "2026.12.10.7";
+const APP_VERSION = "2026.12.10.8";
 function reloadForUpdate() {
     const url = new URL(location.href);
     url.searchParams.set("updated", String(Date.now()));
