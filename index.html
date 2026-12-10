@@ -6981,17 +6981,23 @@ function monthIndexFromIso(iso) {
     return y * 12 + (m - 1);
 }
 
-/** Package fees for students who joined in this AY, plus monthly services billed in Jun–May. */
+/** Package fees for students who joined in this AY, plus monthly services billed through elapsed months only. */
 function billedForAcademicYear(ayStartYear) {
     const ay = Number(ayStartYear) || currentAcademicYearStart();
     const { startIso, endIso } = getAcademicYearRange(ay);
     const startIdx = ay * 12 + 5;
     const endIdx = (ay + 1) * 12 + 4;
+    const now = new Date();
+    const nowIdx = now.getFullYear() * 12 + now.getMonth();
+    // A year that has not started has nothing billed yet.
+    if (nowIdx < startIdx) return 0;
+    const billThrough = Math.min(endIdx, nowIdx);
+    const todayIso = todayIsoLocal();
     let total = 0;
     globalAppState.students.forEach(s => {
         if (!s || isDeletedStudent(s)) return;
         const dojIso = formatToInputDate(s.DOJ || s.doj);
-        if (dojIso && dojIso >= startIso && dojIso <= endIso) total += getOneTimeTuitionBilled(s);
+        if (dojIso && dojIso >= startIso && dojIso <= endIso && dojIso <= todayIso) total += getOneTimeTuitionBilled(s);
         const joinIdx = monthIndexFromIso(dojIso);
         const exitIso = formatToInputDate(s.ExitDate || s.exitdate);
         const exitIdx = monthIndexFromIso(exitIso);
@@ -7000,7 +7006,7 @@ function billedForAcademicYear(ayStartYear) {
             const current = currentServiceRate(s, key);
             const changes = getServiceRateChanges(sid, key);
             const from = joinIdx == null ? startIdx : Math.max(startIdx, joinIdx);
-            const to = exitIdx == null ? endIdx : Math.min(endIdx, exitIdx);
+            const to = Math.min(billThrough, exitIdx == null ? endIdx : exitIdx);
             for (let i = from; i <= to; i++) {
                 if (isServiceFrozenForMonth(sid, key, monthLabelOfIndex(i))) continue;
                 total += serviceRateForMonth(current, i, changes);
@@ -7729,27 +7735,41 @@ document.addEventListener("visibilitychange", () => {
     refreshApplicationState(false);
 });
 
-const APP_VERSION = "2026.12.10.1";
+const APP_VERSION = "2026.12.10.2";
 function showUpdateBanner(remoteVersion) {
     const bar = document.getElementById("appUpdateBanner");
     const text = document.getElementById("appUpdateBannerText");
     if (text) text.textContent = `New version ${remoteVersion} is available.`;
     bar?.classList.remove("hidden");
 }
-async function checkAppVersion() {
-    try {
-        const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
-        if (res.ok) {
-            const data = await res.json();
-            if (data && data.version && String(data.version) !== APP_VERSION) showUpdateBanner(data.version);
-        }
-    } catch (e) { /* offline or file open */ }
+function showUpdatedNotice() {
     const seenKey = storageKey("SEEN_VERSION");
     const seen = localStorage.getItem(seenKey);
-    if (seen && seen !== APP_VERSION) showToast("Updated to version " + APP_VERSION);
+    if (seen === APP_VERSION) return;
     localStorage.setItem(seenKey, APP_VERSION);
+    const bar = document.getElementById("appUpdateBanner");
+    const text = document.getElementById("appUpdateBannerText");
+    const btn = bar?.querySelector("button");
+    if (text) text.textContent = `Updated to version ${APP_VERSION}.`;
+    if (btn) { btn.textContent = "OK"; btn.onclick = () => bar.classList.add("hidden"); }
+    bar?.classList.remove("hidden");
+    showToast("Updated to version " + APP_VERSION);
 }
-setInterval(checkAppVersion, 5 * 60 * 1000);
+async function checkAppVersion() {
+    showUpdatedNotice();
+    try {
+        const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.version && String(data.version) !== APP_VERSION) {
+            const bar = document.getElementById("appUpdateBanner");
+            const btn = bar?.querySelector("button");
+            if (btn) { btn.textContent = "Reload"; btn.onclick = () => location.reload(); }
+            showUpdateBanner(data.version);
+        }
+    } catch (e) { /* offline or file open */ }
+}
+setInterval(checkAppVersion, 60 * 1000);
 </script>
 </body>
 </html>
