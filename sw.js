@@ -1,5 +1,5 @@
 /* Offline support for the campus ERP. Bump CACHE_VERSION when changing this file. */
-const CACHE_VERSION = "lm-erp-v2";
+const CACHE_VERSION = "lm-erp-v3";
 const CORE_FILES = [
     "./",
     "./index.html",
@@ -65,7 +65,7 @@ self.addEventListener("fetch", (event) => {
     if (url.origin === self.location.origin) {
         if (req.mode === "navigate") {
             event.respondWith(networkFirst(req, "./index.html"));
-        } else if (/\.(js|html|webmanifest)$/.test(url.pathname)) {
+        } else if (url.pathname.endsWith("version.json") || /\.(js|html|webmanifest)$/.test(url.pathname)) {
             event.respondWith(networkFirst(req));
         } else {
             event.respondWith(staleWhileRevalidate(req));
