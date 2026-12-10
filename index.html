@@ -1811,7 +1811,19 @@ function isTermPayment(remarks) {
 function getTermFeesPaid(sid) {
     let total = 0;
     getStudentPayments(sid).forEach(p => {
-        if (isTermPayment(p.Remarks || p.remarks)) total += Number(p.AmountPaid || p.amountpaid) || 0;
+        if (String(p.Status || p.status) === "Voided") return;
+        const rem = p.Remarks || p.remarks;
+        // Short-close writes off the balance; it is not money received.
+        if (isShortCloseRemark(rem) || isAdjustmentPayment(p)) return;
+        if (isTermPayment(rem)) total += Number(p.AmountPaid || p.amountpaid) || 0;
+    });
+    return total;
+}
+function getTermWrittenOff(sid) {
+    let total = 0;
+    getStudentPayments(sid).forEach(p => {
+        if (String(p.Status || p.status) === "Voided") return;
+        if (isShortCloseRemark(p.Remarks || p.remarks)) total += Number(p.AmountPaid || p.amountpaid) || 0;
     });
     return total;
 }
@@ -3358,7 +3370,8 @@ function getPackageBalance(s) {
     const sid = s.StudentID || s.studentid;
     const total = getOneTimeTuitionBilled(s);
     const paid = getTermFeesPaid(sid);
-    return { total, paid, balance: Math.max(0, total - paid) };
+    const writtenOff = getTermWrittenOff(sid);
+    return { total, paid, writtenOff, balance: Math.max(0, total - paid - writtenOff) };
 }
 
 function getStudentStatus(s) {
@@ -7735,7 +7748,7 @@ document.addEventListener("visibilitychange", () => {
     refreshApplicationState(false);
 });
 
-const APP_VERSION = "2026.12.10.2";
+const APP_VERSION = "2026.12.10.3";
 function showUpdateBanner(remoteVersion) {
     const bar = document.getElementById("appUpdateBanner");
     const text = document.getElementById("appUpdateBannerText");
