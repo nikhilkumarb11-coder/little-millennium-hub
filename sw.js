@@ -1,5 +1,5 @@
 /* Offline support for the campus ERP. Bump CACHE_VERSION when changing this file. */
-const CACHE_VERSION = "lm-erp-v6";
+const CACHE_VERSION = "lm-erp-v8";
 const CORE_FILES = [
     "./",
     "./index.html",
@@ -31,7 +31,7 @@ self.addEventListener("activate", (event) => {
 async function networkFirst(request, fallbackUrl) {
     const cache = await caches.open(CACHE_VERSION);
     try {
-        const fresh = await fetch(request);
+        const fresh = await fetch(request, { cache: "no-store" });
         if (fresh && fresh.ok) cache.put(request, fresh.clone());
         return fresh;
     } catch (err) {
@@ -45,7 +45,7 @@ async function networkFirst(request, fallbackUrl) {
 async function staleWhileRevalidate(request) {
     const cache = await caches.open(CACHE_VERSION);
     const hit = await cache.match(request);
-    const refresh = fetch(request)
+    const refresh = fetch(request, { cache: "no-store" })
         .then(res => {
             if (res && (res.ok || res.type === "opaque")) cache.put(request, res.clone());
             return res;

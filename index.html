@@ -238,6 +238,11 @@
         .mini-stat .l { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .mini-stat .v { font-size: clamp(0.8rem, 14cqi, 1.15rem); font-weight: 700; color: var(--ink); margin-top: 0.25rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .mini-stat .s { font-size: 0.72rem; color: var(--ink-3); margin-top: 0.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .fin-avg-grid { display: grid; grid-template-columns: 1fr; gap: 0.625rem; }
+        .fin-avg-grid .mini-stat .l,
+        .fin-avg-grid .mini-stat .s { white-space: normal; overflow: visible; text-overflow: unset; overflow-wrap: anywhere; line-height: 1.3; }
+        .fin-avg-grid .mini-stat .v { white-space: normal; overflow: visible; }
+        @media (min-width: 640px) { .fin-avg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
         .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; font-weight: 650; color: var(--ink); padding: 0.1rem 0.15rem 0.5rem; }
         .sec-head .amt { color: #e11d48; font-variant-numeric: tabular-nums; }
@@ -381,7 +386,7 @@
 <body class="bg-slate-100 text-slate-800 font-sans app-shell">
     <div id="appUpdateBanner" class="hidden fixed top-0 inset-x-0 z-[80] bg-indigo-950 text-white px-4 py-2.5 flex items-center justify-between gap-3 text-sm shadow-lg">
         <span id="appUpdateBannerText">A new version is available.</span>
-        <button type="button" onclick="location.reload()" class="bg-amber-400 text-slate-900 font-semibold px-3 py-1.5 rounded-lg text-xs">Reload</button>
+        <button type="button" onclick="reloadForUpdate()" class="bg-amber-400 text-slate-900 font-semibold px-3 py-1.5 rounded-lg text-xs">Reload</button>
     </div>
 
     <!-- Auth -->
@@ -983,10 +988,10 @@
                         <div class="card mini-stat"><p class="l"><span class="dot bg-amber-500"></span>Pending</p><p class="v" id="kpiDuesPending">₹0</p><p class="s">Balance to collect</p></div>
                         <div class="card mini-stat"><p class="l"><span class="dot bg-rose-500"></span>Expenses</p><p class="v" id="kpiAyTotalExpenses">₹0</p><p class="s">This year (Jun–May)</p></div>
                     </div>
-                    <div class="grid grid-cols-3 gap-2.5">
+                    <div class="fin-avg-grid">
                         <div class="card mini-stat"><p class="l">Avg regular fee</p><p class="v" id="kpiAvgRegularFee">₹0</p><p class="s">Per student</p></div>
                         <div class="card mini-stat"><p class="l"><span class="dot bg-sky-500"></span>Avg van fee</p><p class="v" id="kpiVanMonthly">₹0</p><p class="s"><b id="kpiVanCount">0</b> students opted</p><p class="s !text-emerald-600" id="kpiVanCollected">Coll ₹0</p></div>
-                        <div class="card mini-stat"><p class="l"><span class="dot bg-violet-500"></span>Avg day care</p><p class="v" id="kpiDayCareMonthly">₹0</p><p class="s">Per opted student</p><p class="s !text-emerald-600" id="kpiDayCareCollected">Coll ₹0</p></div>
+                        <div class="card mini-stat"><p class="l"><span class="dot bg-violet-500"></span>Avg day care</p><p class="v" id="kpiDayCareMonthly">₹0</p><p class="s"><b id="kpiDayCareCount">0</b> students opted</p><p class="s !text-emerald-600" id="kpiDayCareCollected">Coll ₹0</p></div>
                     </div>
                     <div class="bg-white p-4 rounded-2xl border space-y-3">
                         <h4 class="sec-head !p-0">Expenses tracker</h4>
@@ -1165,6 +1170,7 @@
                         <div class="px-3 py-2.5"><p class="text-[11px] font-medium text-slate-500">Balance</p><p id="profilePkgBal" class="text-[15px] font-bold text-rose-600 tabular-nums mt-0.5">₹0</p></div>
                     </div>
                     <div class="h-1.5 bg-slate-100 rounded-full mt-3 overflow-hidden"><div id="profilePkgBar" class="h-full bg-emerald-500 rounded-full" style="width:0%"></div></div>
+                    <p id="profilePkgWritten" class="hidden text-[11px] font-semibold text-amber-800 mt-2"></p>
                     <button type="button" id="profileBtnTermFee" onclick="profileOpenTermFee()" class="hidden w-full mt-3 btn-primary justify-center">Collect term fee</button>
                 </div>
                 <div class="bg-white border rounded-2xl p-4 space-y-2">
@@ -1527,8 +1533,22 @@ function applyCampusBranding() {
 }
 
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    const hadServiceWorker = !!navigator.serviceWorker.controller;
+    let reloadingForWorker = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadServiceWorker || reloadingForWorker) return;
+        reloadingForWorker = true;
+        location.reload();
+    });
     window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch(err => console.warn("Offline mode unavailable:", err));
+        navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+            const checkWorker = () => reg.update().catch(() => {});
+            checkWorker();
+            setInterval(checkWorker, 60 * 1000);
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible") checkWorker();
+            });
+        }).catch(err => console.warn("Offline mode unavailable:", err));
     });
 }
 
@@ -1761,8 +1781,14 @@ const SHORT_CLOSE_PREFIX = "Short-close";
 function isAdjustmentPayment(p) {
     return !!p && String(p.PaymentMode || p.paymentmode || "").trim() === ADJUSTMENT_MODE;
 }
+function paymentRemarks(p) {
+    return String((p && (p.Remarks || p.remarks)) || "").replace(/^'+/, "").trim();
+}
 function isShortCloseRemark(remarks) {
-    return String(remarks || "").startsWith(SHORT_CLOSE_PREFIX);
+    return /^short[-\s]?close/i.test(String(remarks || "").replace(/^'+/, "").trim());
+}
+function isShortClosePayment(p) {
+    return isShortCloseRemark(paymentRemarks(p));
 }
 /** Zero-amount Fee_Payments rows that log a monthly-service rate change, effective from their MonthYear. */
 const RATE_CHANGE_PREFIX = "Rate change";
@@ -1813,9 +1839,9 @@ function getTermFeesPaid(sid) {
     let total = 0;
     getStudentPayments(sid).forEach(p => {
         if (String(p.Status || p.status) === "Voided") return;
-        const rem = p.Remarks || p.remarks;
+        const rem = paymentRemarks(p);
         // Short-close writes off the balance; it is not money received.
-        if (isShortCloseRemark(rem) || isAdjustmentPayment(p)) return;
+        if (isShortClosePayment(p) || isAdjustmentPayment(p)) return;
         if (isTermPayment(rem)) total += Number(p.AmountPaid || p.amountpaid) || 0;
     });
     return total;
@@ -1824,7 +1850,7 @@ function getTermWrittenOff(sid) {
     let total = 0;
     getStudentPayments(sid).forEach(p => {
         if (String(p.Status || p.status) === "Voided") return;
-        if (isShortCloseRemark(p.Remarks || p.remarks)) total += Number(p.AmountPaid || p.amountpaid) || 0;
+        if (isShortClosePayment(p)) total += Number(p.AmountPaid || p.amountpaid) || 0;
     });
     return total;
 }
@@ -1959,9 +1985,24 @@ function isDayCareEnrolment(s) {
 function currentServiceRate(s, key) {
     const dc = isDayCareEnrolment(s);
     if (key === "Van") return Number(s.VanFee || s.vanfee) || 0;
-    if (key === "DayCare") return dc ? (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) : (Number(s.DayCareFee || s.daycarefee) || 0);
+    if (key === "DayCare") {
+        if (dc) return (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) || (Number(s.DayCareFee || s.daycarefee) || 0);
+        return Number(s.DayCareFee || s.daycarefee) || 0;
+    }
     if (key === "OptMonthly") return !dc && (s.BillingModel || s.billingmodel) === "Monthly" ? (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) : 0;
     return 0;
+}
+/** Monthly rate charged this calendar month. Frozen means not opted, so the student is left out of the average. */
+function serviceRateThisMonth(s, key) {
+    const sid = s.StudentID || s.studentid;
+    const month = getMonthYearLabel();
+    if (isServiceFrozenForMonth(sid, key, month)) return 0;
+    if (getElapsedMonthsToBill(s, month) <= 0) return 0;
+    const current = currentServiceRate(s, key);
+    if (current <= 0) return 0;
+    const idx = monthIndexOf(month);
+    if (idx == null) return current;
+    return Math.max(0, serviceRateForMonth(current, idx, getServiceRateChanges(sid, key)));
 }
 function getServiceRateChanges(sid, key) {
     return getStudentPayments(sid).map(p => {
@@ -5970,6 +6011,8 @@ function openPaymentModal(sid) {
     document.getElementById("lblModalPaidLabel").innerText = isMonthly ? "Initial paid" : "Term fees paid";
     document.getElementById("lblModalTotalBilled").innerText = `₹${totalBilled}`;
     document.getElementById("lblModalTotalPaid").innerText = `₹${totalPaid}`;
+    const modalWritten = getTermWrittenOff(sid);
+    if (modalWritten > 0) document.getElementById("lblModalTotalPaid").innerText = `₹${Number(totalPaid).toLocaleString("en-IN")} received · ₹${Number(modalWritten).toLocaleString("en-IN")} written off`;
     document.getElementById("lblModalOutstandingBalance").innerText = `₹${outstanding}`;
 
     const balRow = document.getElementById("rowModalBalance");
@@ -6166,7 +6209,7 @@ function closeTermPaymentsModal() {
 }
 
 function isShortClosed(sid) {
-    return getStudentPayments(sid).some(p => isAdjustmentPayment(p) && isShortCloseRemark(p.Remarks || p.remarks));
+    return getStudentPayments(sid).some(p => isShortClosePayment(p) && String(p.Status || p.status) !== "Voided");
 }
 
 function toggleShortCloseForm(show) {
@@ -6506,10 +6549,15 @@ function renderStudentProfile() {
     document.getElementById("profileBtnCall").disabled = !phone;
     document.getElementById("profileBtnWa").disabled = !whatsAppPhone(phone);
 
-    const { total, paid, balance } = getPackageBalance(s);
+    const { total, paid, writtenOff, balance } = getPackageBalance(s);
     set("profilePkgTotal", `₹${total.toLocaleString("en-IN")}`);
     set("profilePkgPaid", `₹${paid.toLocaleString("en-IN")}`);
     set("profilePkgBal", `₹${Math.max(0, balance).toLocaleString("en-IN")}`);
+    const writtenEl = document.getElementById("profilePkgWritten");
+    if (writtenEl) {
+        writtenEl.classList.toggle("hidden", !(writtenOff > 0));
+        writtenEl.textContent = writtenOff > 0 ? `Written off ₹${writtenOff.toLocaleString("en-IN")}. Paid is the amount actually received.` : "";
+    }
     let closeNotice = document.getElementById("profileCloseNotice");
     if (!closeNotice) {
         closeNotice = document.createElement("p");
@@ -7114,11 +7162,11 @@ function renderFinanceLedger() {
 
     let vanSum = 0, vanCount = 0, dayCareSum = 0, dayCareCount = 0, monthlyCapacity = 0;
     activeStudents.forEach(s => {
-        const van = Number(s.VanFee || s.vanfee) || 0;
+        const van = serviceRateThisMonth(s, "Van");
         if (van > 0) { vanSum += van; vanCount++; }
-        const isDC = isPureDayCareStudent(s) || (s.Class || s.class) === "DayCare";
-        const dc = isDC ? (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) : (Number(s.DayCareFee || s.daycarefee) || 0);
+        const dc = serviceRateThisMonth(s, "DayCare");
         if (dc > 0) { dayCareSum += dc; dayCareCount++; }
+        const isDC = isDayCareEnrolment(s);
         const opt = (!isDC && (s.BillingModel === "Monthly" || s.billingmodel === "Monthly"))
             ? (Number(s.OptMonthlyFee || s.optmonthlyfee) || 0) : 0;
         monthlyCapacity += van + dc + opt;
@@ -7162,6 +7210,7 @@ function renderFinanceLedger() {
     setK("kpiVanMonthly", fmt(vanExpected));
     setK("kpiVanCount", String(vanCount));
     setK("kpiDayCareMonthly", fmt(dayCareExpected));
+    setK("kpiDayCareCount", String(dayCareCount));
     setK("kpiVanCollected", `${fmt(curPay.van)} collected`);
     setK("kpiDayCareCollected", `${fmt(curPay.dc)} collected`);
 
@@ -7801,39 +7850,59 @@ document.addEventListener("visibilitychange", () => {
     refreshApplicationState(false);
 });
 
-const APP_VERSION = "2026.12.10.4";
+const APP_VERSION = "2026.12.10.6";
+function reloadForUpdate() {
+    const url = new URL(location.href);
+    url.searchParams.set("updated", String(Date.now()));
+    location.replace(url.pathname + url.search + url.hash);
+}
 function showUpdateBanner(remoteVersion) {
     const bar = document.getElementById("appUpdateBanner");
     const text = document.getElementById("appUpdateBannerText");
     if (text) text.textContent = `New version ${remoteVersion} is available.`;
     bar?.classList.remove("hidden");
 }
+let updateNoticeAnnounced = "";
 function showUpdatedNotice() {
     const seenKey = storageKey("SEEN_VERSION");
     const seen = localStorage.getItem(seenKey);
     if (seen === APP_VERSION) return;
-    localStorage.setItem(seenKey, APP_VERSION);
     const bar = document.getElementById("appUpdateBanner");
     const text = document.getElementById("appUpdateBannerText");
     const btn = bar?.querySelector("button");
     if (text) text.textContent = `Updated to version ${APP_VERSION}.`;
-    if (btn) { btn.textContent = "OK"; btn.onclick = () => bar.classList.add("hidden"); }
+    if (btn) {
+        btn.textContent = "OK";
+        btn.onclick = () => {
+            localStorage.setItem(seenKey, APP_VERSION);
+            bar.classList.add("hidden");
+        };
+    }
     bar?.classList.remove("hidden");
-    showToast("Updated to version " + APP_VERSION);
+    if (updateNoticeAnnounced !== APP_VERSION) {
+        updateNoticeAnnounced = APP_VERSION;
+        showToast("Updated to version " + APP_VERSION);
+    }
 }
 async function checkAppVersion() {
-    showUpdatedNotice();
     try {
         const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.version && String(data.version) !== APP_VERSION) {
-            const bar = document.getElementById("appUpdateBanner");
-            const btn = bar?.querySelector("button");
-            if (btn) { btn.textContent = "Reload"; btn.onclick = () => location.reload(); }
-            showUpdateBanner(data.version);
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.version && String(data.version) !== APP_VERSION) {
+                const bar = document.getElementById("appUpdateBanner");
+                const btn = bar?.querySelector("button");
+                if (btn) { btn.textContent = "Reload"; btn.onclick = () => reloadForUpdate(); }
+                showUpdateBanner(data.version);
+                if (updateNoticeAnnounced !== "available:" + data.version) {
+                    updateNoticeAnnounced = "available:" + data.version;
+                    showToast("New version " + data.version + " is available. Tap Reload to update.");
+                }
+                return;
+            }
         }
     } catch (e) { /* offline or file open */ }
+    showUpdatedNotice();
 }
 setInterval(checkAppVersion, 60 * 1000);
 </script>
